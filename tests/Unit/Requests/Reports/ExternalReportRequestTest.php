@@ -8,18 +8,19 @@ use Tests\TestCase;
 class ExternalReportRequestTest extends TestCase
 {
     private array $rules = [
-        'report_type' => 'required|string|in:demographics,dromic,utilization,vulnerable,general',
+        'report_type' => 'nullable|string|in:demographics,dromic,utilization,vulnerable,resources,issues,daily-intake,general,all',
+        'format'      => 'nullable|string|in:json,pdf',
+        'event_id'    => 'nullable|string',
+        'center_id'   => 'nullable|string',
         'start_date'  => 'nullable|date',
         'end_date'    => 'nullable|date|after_or_equal:start_date',
-        'format'      => 'nullable|string|in:pdf,csv',
     ];
 
-    public function test_validation_fails_when_report_type_is_missing(): void
+    public function test_validation_passes_when_report_type_and_format_are_omitted(): void
     {
         $validator = Validator::make([], $this->rules);
 
-        $this->assertTrue($validator->fails());
-        $this->assertTrue($validator->errors()->has('report_type'));
+        $this->assertFalse($validator->fails());
     }
 
     public function test_validation_fails_when_report_type_is_invalid(): void
@@ -36,7 +37,7 @@ class ExternalReportRequestTest extends TestCase
     {
         $validator = Validator::make([
             'report_type' => 'dromic',
-            'format'      => 'xlsx', // only pdf,csv allowed
+            'format'      => 'xlsx', // only json,pdf allowed
         ], $this->rules);
 
         $this->assertTrue($validator->fails());
@@ -55,19 +56,22 @@ class ExternalReportRequestTest extends TestCase
         $this->assertTrue($validator->errors()->has('end_date'));
     }
 
-    public function test_validation_passes_for_all_valid_report_types(): void
+    public function test_validation_passes_for_all_valid_report_types_and_formats(): void
     {
-        $types = ['demographics', 'dromic', 'utilization', 'vulnerable', 'general'];
+        $types = ['demographics', 'dromic', 'utilization', 'vulnerable', 'resources', 'issues', 'daily-intake', 'general', 'all'];
+        $formats = ['json', 'pdf'];
 
         foreach ($types as $type) {
-            $validator = Validator::make([
-                'report_type' => $type,
-                'start_date'  => '2026-01-01',
-                'end_date'    => '2026-01-31',
-                'format'      => 'pdf',
-            ], $this->rules);
+            foreach ($formats as $format) {
+                $validator = Validator::make([
+                    'report_type' => $type,
+                    'format'      => $format,
+                    'start_date'  => '2026-01-01',
+                    'end_date'    => '2026-01-31',
+                ], $this->rules);
 
-            $this->assertFalse($validator->fails(), "Failed asserting report_type '{$type}' is valid.");
+                $this->assertFalse($validator->fails(), "Failed asserting report_type '{$type}' with format '{$format}' is valid.");
+            }
         }
     }
 }

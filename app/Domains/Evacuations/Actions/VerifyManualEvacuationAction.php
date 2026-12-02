@@ -61,6 +61,9 @@ class VerifyManualEvacuationAction
             }
 
             $eventId = $this->evacuationRepository->resolveEventId($dto->eventId, $dto->centerId);
+            if (!$eventId) {
+                throw new \Exception('Cannot admit household: there is currently no active disaster event.');
+            }
 
             // Check if there is an existing active record for this household at this center
             $existingRecord = \App\Domains\Evacuations\Models\EvacuationRecord::where('household_id', $dto->householdId)

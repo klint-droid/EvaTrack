@@ -4,24 +4,24 @@
 **Proponents:** Klint M. Ruales, Danica Gelbolingo, Anna Rhea Villadolid, Vhenz Cernal  
 **Institution:** School of Computer Studies, University of San Jose-Recoletos (USJ-R)  
 **Adviser:** Mr. Stefan A.D. Flores | **Project Coordinator:** Mr. Roderick A. Bandalan  
-**Date:** October 2026 (Version 1.1 - Verified Against Production Architecture)
+**Date:** December 2026 (Version 1.2 - Verified Against Production Architecture)
 
 ---
 
 ## 1. System Overview & Must-Haves Alignment
 
-EvaTrack streamlines evacuation operations, real-time center occupancy tracking, demographic analytics, in-center incident triage, and multi-agency response coordination by integrating with:
-1. **SafeTrack System:** Ingests household demographic records solely for on-site personnel identity verification, demographic breakdown, and needs prioritization. This sensitive demographic data is strictly isolated from public/household view.
-2. **ResQperation System:** Interoperates for emergency response logistics dispatch (routing resource shortages and personnel demands) and multi-channel push notification broadcasting to citizens.
+EvaTrack streamlines barangay evacuation operations, real-time center occupancy tracking, demographic analytics, in-center incident triage, and multi-agency response coordination by integrating with:
+1. **SafeTrack System:** Provides pre-registered household demographic records solely for on-site personnel identity verification, demographic breakdown, and needs prioritization (strictly isolated from public/household view), and consumes EvaTrack's External Reporting API (raw structured JSON for live dashboards plus expiring cryptographically signed official EvaTrack PDF reports for preview and download).
+2. **ResQperation System:** Serves as the authoritative source for disaster event lifecycle state (`disaster_events`) in the shared database, coordinates relief logistics validation/fulfillment (`resource_requests`), and acts as the push notification delivery gateway for smartphone alerts.
 
 ### Core Must-Have System Capabilities:
 1. **SafeTrack Demographics Integration:** Rapid ingestion and verification of family rosters via QR code and manual fallback without exposing data to residents.
-2. **Real-Time Evacuation Status Tracking:** Discrete tracking of households and individuals (`Evacuated` [Status ID: 2] vs. `Not Evacuated` [Status ID: 1]).
-3. **Automated Shelter Capacity & Room Allocation:** Automatic real-time increments and decrements of shelter occupancy and remaining bed capacity upon admission and checkout.
-4. **Demographic Intelligence & Vulnerability Analytics:** Automated aggregation of children (0–17), adults (18–59), elderly (60+), pregnant women, Persons with Disabilities (PWD), gender ratios, and affected populations.
-5. **In-Center Incident & Health Condition Reporting:** Real-time triage, severity assessment (`low`, `medium`, `high`, `critical`), photographic evidence uploads, and Jira-style Kanban monitoring of shelter issues.
-6. **Resource Logistics & ResQperation Routing:** Automated demand logging and status transition for food, potable water, medical kits, and response personnel.
-7. **Multi-Channel Emergency Alerts:** Scheduled, instant, and recurring broadcast dispatch through cellular SMS (for offline residents) and ResQperation push notifications.
+2. **Event-Scoped Real-Time Evacuation Status Tracking:** Discrete tracking of households and individuals (`Evacuated` [Status ID: 2] vs. `Returned` [Status ID: 6] vs. default `Not Evacuated`) strictly scoped to active ongoing disaster events (`ended_at IS NULL`), automatically resetting live displays upon event closure while preserving immutable historical logs.
+3. **Automated Shelter Capacity, Non-Destructive Status Toggle & Room Allocation:** Automatic real-time increments/decrements of shelter and unit occupancy upon admission and checkout, plus non-destructive Enable/Disable (`active` / `inactive`) controls for centers and accommodation units to preserve audit history.
+4. **Demographic Intelligence, Exports & External M2M Reporting:** Automated aggregation of children (0–12), youth (13–17), adults (18–59), senior citizens (60+), pregnant women, Persons with Disabilities (PWD), gender ratios, and center utilization — exportable as JSON and official EvaTrack PDFs both in-app and via API key–authenticated M2M endpoints.
+5. **In-Center Incident & Health Condition Reporting:** Real-time triage, normalized category and severity assessment (`low`, `medium`, `high`, `critical`), multi-file photo/video evidence uploads, confirmation safeguards when moving resolved issues backward, and Jira-style Kanban/List monitoring.
+6. **Normalized Resource Logistics & ResQperation Routing:** Standardized supply and personnel requisitioning backed by `resource_request_types` (`resource_type_id` FK + custom `"Other"` support) with live status tracking synchronized from external response operations.
+7. **Multi-Channel Emergency Alerts:** Scheduled, instant, and recurring broadcast dispatch through cellular SMS (TextBee for offline residents) and mobile push notifications (OneSignal / ResQperation), plus in-app staff notifications (`user_notifications`).
 
 ---
 
@@ -29,12 +29,12 @@ EvaTrack streamlines evacuation operations, real-time center occupancy tracking,
 
 | Actor | Role Type | Description & System Scope |
 |-------|-----------|-----------------------------|
-| **Super Admin** | Primary System Actor | Dedicated solely to system-level user account administration (Barangay IT / System Administrator). **Exclusively authorized to register new user accounts** (`POST /api/users`), assign roles, and activate/deactivate accounts. |
-| **Evacuation Admin** | Primary System Actor | Coordinates center operations and emergency directives (Barangay Camp Commander / BDRRMC Operations Lead). Declares disaster events, configures evacuation centers, assigns personnel to centers, broadcasts emergency SMS and push alerts, monitors resource logistics and center issues, and analyzes demographic reports. |
-| **Evacuation Personnel** | Primary System Actor | Stationed at an assigned evacuation center. Performs on-site intake verification via QR scanning or demographic search, admits households, configures accommodation units, allocates living spaces, tracks member stay and departure checkout, reports facility issues, and submits resource requests. |
+| **Super Admin** | Primary System Actor | Dedicated to system-level user account administration and governance (Barangay IT / System Administrator). **Exclusively authorized to register new user accounts** (`POST /api/users`), assign roles, activate/deactivate accounts, and oversee system-wide analytics and operations. |
+| **Evacuation Admin** | Primary System Actor | Coordinates center operations and emergency directives (Barangay Camp Commander / BDRRMC Operations Lead). Monitors active/historical disaster events, creates/updates/enables/disables evacuation centers, assigns personnel to centers, broadcasts emergency SMS and push alerts, monitors resource logistics and center issues, and exports JSON/PDF analytics reports. |
+| **Evacuation Personnel** | Primary System Actor | Stationed at an assigned evacuation center. Performs on-site intake verification via QR scanning or demographic search during active disaster events, admits households, configures/enables/disables accommodation units, allocates living spaces, tracks member stay and departure checkout, reports facility issues, submits normalized resource requests, and exports center-scoped analytics. |
 | **Resident / Household** | System Actor | Displaced citizens and community members. Possess no administrative login credentials. Interacts with public-facing evacuation services: views real-time shelter availability and vacancies on the public map portal, and receives emergency alerts via cellular SMS and mobile push notifications. |
-| **SafeTrack System** | External System Integration | Authoritative demographic repository. Provides pre-registered household rosters, addresses, and vulnerability tags for verification and analytics. |
-| **ResQperation System** | External System Integration | Emergency response coordination platform. Receives forwarded resource/personnel aid requests from EvaTrack and serves as the push notification delivery gateway for smartphone alerts. |
+| **SafeTrack System** | External System Integration | Authoritative demographic repository & barangay reporting consumer. Supplies household rosters, addresses, and vulnerability tags for intake verification, and requests live raw JSON data and official signed PDF reports from EvaTrack's External Reporting API. |
+| **ResQperation System** | External System Integration | Emergency response & disaster lifecycle platform. Manages active/ended `disaster_events` state in the shared database, validates and updates status on EvaTrack `resource_requests`, and delivers smartphone push notifications. |
 
 ---
 
@@ -66,14 +66,14 @@ flowchart LR
         UC_USERS(["Manage User Accounts"]):::bwUC
         
         %% Evacuation Admin Use Cases
-        UC_EVENTS(["Manage Disaster Events"]):::bwUC
+        UC_EVENTS(["Monitor Events & Assign Shelters"]):::bwUC
         UC_CENTERS(["Manage Centers & Assign Personnel"]):::bwUC
         UC_ALERTS(["Broadcast Emergency Alerts (SMS & Push)"]):::bwUC
-        UC_ANALYTICS(["View & Export Evacuation Analytics"]):::bwUC
+        UC_ANALYTICS(["View & Export Reports (JSON & PDF)"]):::bwUC
 
         %% Shared Collaborative Operations (Admin & Personnel)
         UC_ISSUES(["Report & Monitor Center Issues"]):::bwUC
-        UC_RESOURCES(["Request & Track Logistics Assistance"]):::bwUC
+        UC_RESOURCES(["Submit & Track Normalized Resource Requests"]):::bwUC
 
         %% Evacuation Personnel Use Cases
         UC_VERIFY(["Verify & Admit Households (QR / Manual)"]):::bwUC
@@ -113,6 +113,7 @@ flowchart LR
     EP --- UC_CHECKOUT
     EP --- UC_ISSUES
     EP --- UC_RESOURCES
+    EP --- UC_ANALYTICS
 
     %% Resident / Household Associations (Teal)
     HH --- UC_PORTAL
@@ -123,7 +124,9 @@ flowchart LR
     %% (Directed Labeled Flows to Distinguish from Actor Associations)
     %% ==========================================
     UC_VERIFY -->|"Demographics Query"| ST
-    UC_RESOURCES -->|"Logistics Demand"| RQ
+    UC_ANALYTICS -->|"Raw JSON & Signed PDF Reports"| ST
+    RQ -->|"Disaster Event State"| UC_EVENTS
+    UC_RESOURCES -->|"Logistics Demand & Status Sync"| RQ
     UC_ALERTS -->|"Push Notification Dispatch"| RQ
 
     %% ==========================================
@@ -148,21 +151,24 @@ flowchart LR
     linkStyle 5 stroke:#2563eb,stroke-width:2.5px;
     linkStyle 6 stroke:#2563eb,stroke-width:2.5px;
 
-    %% Links 7-11: Evacuation Personnel (Green)
+    %% Links 7-12: Evacuation Personnel (Green)
     linkStyle 7 stroke:#059669,stroke-width:2.5px;
     linkStyle 8 stroke:#059669,stroke-width:2.5px;
     linkStyle 9 stroke:#059669,stroke-width:2.5px;
     linkStyle 10 stroke:#059669,stroke-width:2.5px;
     linkStyle 11 stroke:#059669,stroke-width:2.5px;
+    linkStyle 12 stroke:#059669,stroke-width:2.5px;
 
-    %% Links 12-13: Resident / Household (Teal)
-    linkStyle 12 stroke:#0891b2,stroke-width:2.5px;
+    %% Links 13-14: Resident / Household (Teal)
     linkStyle 13 stroke:#0891b2,stroke-width:2.5px;
+    linkStyle 14 stroke:#0891b2,stroke-width:2.5px;
 
-    %% Links 14-16: External Systems (SafeTrack Indigo & ResQperation Rose)
-    linkStyle 14 stroke:#4f46e5,stroke-width:2.5px;
-    linkStyle 15 stroke:#e11d48,stroke-width:2.5px;
-    linkStyle 16 stroke:#e11d48,stroke-width:2.5px;
+    %% Links 15-19: External Systems (SafeTrack Indigo & ResQperation Rose)
+    linkStyle 15 stroke:#4f46e5,stroke-width:2.5px;
+    linkStyle 16 stroke:#4f46e5,stroke-width:2.5px;
+    linkStyle 17 stroke:#e11d48,stroke-width:2.5px;
+    linkStyle 18 stroke:#e11d48,stroke-width:2.5px;
+    linkStyle 19 stroke:#e11d48,stroke-width:2.5px;
 ```
 
 ---
@@ -279,15 +285,15 @@ flowchart LR
 * **Description:** Registers a new shelter facility with official name, capacity, GPS coordinates, and OpenStreetMap address.
 * **API Endpoint & DB Tables:** `POST /api/evacuation-centers` | `evacuation_centers`.
 
-#### UC-11: Configure Accommodation Units (Rooms / Spaces)
-* **Actors:** Evacuation Admin, Super Admin
-* **Description:** Subdivides a center into discrete accommodation units (e.g. Room 101, Gym Sector A) with individual capacities.
-* **API Endpoint & DB Tables:** `POST /api/centers/{centerId}/units` | `accommodation_units`, `accommodation_types`.
+#### UC-11: Configure & Toggle Accommodation Units (Rooms / Spaces)
+* **Actors:** Evacuation Admin, Evacuation Personnel (Assigned Center), Super Admin
+* **Description:** Subdivides a center into discrete accommodation units (e.g. Room 101, Gym Sector A) classified by `accommodation_types` with individual capacities, and supports non-destructive Enable/Disable (`active` / `inactive`) toggling (blocked while active unit allocations exist) so historical room records are never deleted.
+* **API Endpoint & DB Tables:** `POST /api/centers/{centerId}/units`, `PUT /api/centers/{centerId}/units/{unitId}`, `PATCH /api/centers/{centerId}/units/{unitId}/status` | `accommodation_units`, `accommodation_types`.
 
-#### UC-12: Update Center Details & Operational Status
+#### UC-12: Update Center Details & Toggle Operational Status
 * **Actors:** Evacuation Admin, Super Admin
-* **Description:** Adjusts total shelter capacity, GPS tags, contact persons, or sets facility status (`active`, `full`, `inactive`).
-* **API Endpoint & DB Tables:** `PUT /api/evacuation-centers/{center}` | `evacuation_centers`.
+* **Description:** Adjusts total shelter capacity, GPS tags, and address details, or non-destructively enables/disables a facility (`active` / `inactive`). Disabling is blocked while active evacuations are admitted at the center; disabled centers render in slate gray on the interactive map and block new admissions while retaining historical logs.
+* **API Endpoint & DB Tables:** `PUT /api/evacuation-centers/{center}`, `PATCH /api/evacuation-centers/{center}/status` | `evacuation_centers`.
 
 #### UC-13: Monitor Center Capacity & Occupancy Rates
 * **Actors:** Evacuation Admin, Super Admin
@@ -309,19 +315,19 @@ flowchart LR
 ### Package 4: Evacuation Operations, Intake & Tracking
 
 #### UC-16: Verify Household via QR Code Scanner
-* **Actors:** Evacuation Personnel, Evacuation Admin
-* **Description:** Personnel scans the household's official QR code via device camera. The system reads the encrypted household token, matches the local/SafeTrack database, and extracts family members for intake.
-* **API Endpoint & DB Tables:** `POST /api/evacuations/process-scan` | `households`, `household_members`.
+* **Actors:** Evacuation Personnel
+* **Description:** Personnel scans the household's official QR code via device camera during an active ongoing disaster event (`ended_at IS NULL`) at an enabled (`active`) evacuation center. The system matches the SafeTrack/shared household registry, verifies members are not already evacuated elsewhere, and admits checked-in members.
+* **API Endpoint & DB Tables:** `POST /api/evacuations/process-scan` | `households`, `household_members`, `evacuation_records`, `evacuated_members`, `disaster_events`.
 
 #### UC-17: Verify Household via Demographic Search (Fallback)
-* **Actors:** Evacuation Personnel, Evacuation Admin
-* **Description:** Fallback when QR is damaged or unavailable. Personnel searches by household head surname or street.
-* **API Endpoint & DB Tables:** `POST /api/evacuations/verify-manual` | `households`, `household_members`.
+* **Actors:** Evacuation Personnel
+* **Description:** Fallback when QR is damaged or unavailable. Personnel searches by household head surname, ID, or street and manually verifies arriving members against an active ongoing disaster event.
+* **API Endpoint & DB Tables:** `GET /api/evacuations/search-household`, `POST /api/evacuations/verify-manual` | `households`, `household_members`, `evacuation_records`.
 
 #### UC-18: Admit Household & Update Status to Evacuated
-* **Actors:** Evacuation Personnel, Evacuation Admin
-* **Description:** Personnel checks off arriving members and confirms admission. Creates an admission record, sets household status to `Evacuated` (`household_status_id = 2`), and triggers automated center capacity increment.
-* **API Endpoint & DB Tables:** `POST /api/evacuations/admit` | `evacuation_records`, `evacuated_members`, `evacuation_centers`.
+* **Actors:** Evacuation Personnel
+* **Description:** Personnel checks off arriving members and confirms admission under the active disaster event (`event_id` required; blocked if no active event is ongoing or if the center is `inactive`). Creates an `evacuation_records` entry with `household_status_id = 2` (`Evacuated`), optionally assigns an accommodation unit, and automatically increments center occupancy.
+* **API Endpoint & DB Tables:** `POST /api/evacuations/admit` | `evacuation_records`, `evacuated_members`, `evacuation_centers`, `disaster_events`.
 
 #### UC-19: Allocate Accommodation Unit / Room (Direct & Household Drawer)
 * **Actors:** Evacuation Personnel, Evacuation Admin
@@ -402,65 +408,76 @@ flowchart LR
 * **Actors:** Evacuation Admin, Super Admin
 * **Description:** High-level summary of total displaced households vs. total displaced individuals.
 
-#### UC-32: Export Analytics & System-Wide Summaries
-* **Actors:** Super Admin
-* **Description:** Exports consolidated demographic intelligence into formal CSV/PDF reports for Barangay DRRMC (BDRRMC) and council briefing.
-* **API Endpoint & DB Tables:** `GET /api/analytics/export` | `analytics`, `evacuation_centers`.
+#### UC-32: Export Analytics & Official EvaTrack Reports (JSON & PDF)
+* **Actors:** Super Admin, Evacuation Admin, Evacuation Personnel (Scoped to Assigned Center)
+* **Description:** Exports consolidated real-time evacuation intelligence — including `DROMIC Master List`, `Demographic Summary`, `Center Utilization & Capacity`, `Vulnerable Groups Care List`, `Resource Requests`, `Center Issue Reports`, and `Hourly Intake Trends` — in both structured raw **JSON** and official branded **EvaTrack PDF** formats.
+* **API Endpoint & DB Tables:** `GET /api/analytics/export/{reportType}?format=json|pdf` | `evacuation_records`, `evacuated_members`, `evacuation_centers`, `resource_requests`, `center_issue_reports`.
+
+#### UC-32A: Serve External Partner Reports via M2M API (Raw JSON & Expiring Signed PDF)
+* **Actors:** SafeTrack System (External API Consumer via `X-API-KEY`)
+* **Description:** Machine-to-machine reporting gateway allowing SafeTrack and authorized DRRM partner systems to pull live structured JSON (`GET /api/v1/external/reports`) for dashboard statistics, or request official EvaTrack PDF compilation (`POST /api/v1/external/reports/generate` with `format: "pdf"`), returning 30-minute expiring HMAC-signed `download_url` (`inline` browser/iframe preview) and `attachment_url` (direct file download).
+* **Preconditions:** Valid `X-API-KEY` header supplied; rate limit (`30 req/min`) not exceeded.
+* **Main Flow:**
+  1. SafeTrack sends `GET /api/v1/external/reports` for raw JSON dashboard data, or `POST /api/v1/external/reports/generate` with `{ "report_type": "...", "format": "pdf" }` upon a user's "Request Report" action.
+  2. EvaTrack validates `X-API-KEY` (`ValidateExternalApiKey`), queries live database metrics, renders the official EvaTrack Blade template via DomPDF (`exports.general`, `exports.dromic`, `exports.demographic`, etc.), and stores the PDF in `storage/app/private/reports/` (or S3 via `REPORT_DISK`).
+  3. EvaTrack returns HTTP 200 JSON containing `status: "success"`, `file_name`, `download_url`, `attachment_url`, and `expires_at`.
+  4. SafeTrack previews or downloads the PDF via the signed URL (`GET /api/v1/external/reports/download/{filename}` protected by `signed` middleware, requiring no custom headers in browser iframes/tabs).
+* **API Endpoint & DB Tables:** `GET /api/v1/external/reports`, `POST /api/v1/external/reports/generate`, `GET /api/v1/external/reports/download/{filename}` | `evacuation_records`, `evacuated_members`, `evacuation_centers`, `resource_requests`, `center_issue_reports`.
 
 ---
 
 ### Package 7: Center Incident & Condition Reporting
 
 #### UC-33: Report Facility / Medical / Safety Incident
-* **Actors:** Evacuation Personnel, Evacuation Admin
-* **Description:** On-site personnel logs an immediate facility issue (water outage, broken latrine), security threat, or medical emergency.
-* **Input Payload:** `evacuation_center_id`, `category` (incident, facility_issue, health_issue, safety_issue, other), `title`, `description`, `severity` (low, medium, high, critical).
-* **API Endpoint & DB Tables:** `POST /api/center-issue-reports` | `center_issue_reports`, `center_issue_categories`, `severity_levels`.
-
-#### UC-34: Upload Photo / Evidence Attachment
-* **Actors:** Evacuation Personnel, Evacuation Admin
-* **Description:** Attaches photographic evidence (`image/jpeg, png, max 5MB`) to validate structural damage or health hazards.
-* **API Endpoint & DB Tables:** Handled within `POST /api/center-issue-reports` (multipart/form-data) | `center_issue_reports.attachment_path`.
-
-#### UC-35: Monitor Shelter Health via Issues Kanban
 * **Actors:** Evacuation Personnel, Evacuation Admin, Super Admin
-* **Description:** Visualizes facility problems across an interactive Kanban board (`Open`, `In Progress`, `Resolved`, `Closed`).
+* **Description:** On-site personnel or admin logs an immediate facility issue (water outage, broken latrine), security threat, or medical emergency with an optional detailed description, dispatching real-time in-app notifications (`user_notifications`) to administrators.
+* **Input Payload:** `evacuation_center_id`, `category` (`incident`, `facility_issue`, `health_issue`, `safety_issue`, `other`), `title`, optional `description`, `severity` (`low`, `medium`, `high`, `critical`), optional `attachments[]`.
+* **API Endpoint & DB Tables:** `POST /api/center-issue-reports` | `center_issue_reports`, `center_issue_categories`, `severity_levels`, `center_issue_report_statuses`, `user_notifications`.
+
+#### UC-34: Upload Multi-File Photo & Video Evidence
+* **Actors:** Evacuation Personnel, Evacuation Admin, Super Admin
+* **Description:** Attaches one or more photographic or video evidence files (`attachments[]`) to document structural damage, safety hazards, or health conditions.
+* **API Endpoint & DB Tables:** Handled within `POST /api/center-issue-reports` (`multipart/form-data`) | `center_issue_reports.attachment_path`.
+
+#### UC-35: Monitor Shelter Health via Issues Kanban & List Views
+* **Actors:** Evacuation Personnel, Evacuation Admin, Super Admin
+* **Description:** Visualizes facility problems across an interactive 4-column Kanban board (`Open`, `In Progress`, `Resolved`, `Closed`) and structured List View with inline side-drawer media inspection.
 * **API Endpoint & DB Tables:** `GET /api/center-issue-reports` | `center_issue_reports`.
 
-#### UC-36: Triage & Transition Issue Status & Severity
+#### UC-36: Triage & Transition Issue Status with Reopen Caution Safeguard
 * **Actors:** Evacuation Admin, Super Admin
-* **Description:** Admin assigns personnel, adjusts severity, or moves report cards between workflow lanes as repairs proceed.
-* **API Endpoint & DB Tables:** `PATCH /api/center-issue-reports/{id}/status` | `center_issue_reports`.
+* **Description:** Advances or adjusts report status across workflow lanes and notifies the reporting staff via `user_notifications`. Moving an issue backward out of `Resolved` or `Closed` into `Open` / `In Progress` requires explicit confirmation via a caution warning prompt to prevent accidental reopening.
+* **API Endpoint & DB Tables:** `PATCH /api/center-issue-reports/{id}/status` | `center_issue_reports`, `center_issue_report_statuses`, `user_notifications`.
 
-#### UC-37: Resolve or Delete Incident Report
-* **Actors:** Evacuation Admin, Super Admin
-* **Description:** Archives or removes false/resolved incident records once center integrity is restored.
-* **API Endpoint & DB Tables:** `DELETE /api/center-issue-reports/{id}` | `center_issue_reports`.
+#### UC-37: Edit or Delete Open Incident Report
+* **Actors:** Evacuation Personnel (Own Open Reports), Evacuation Admin, Super Admin
+* **Description:** Updates or removes erroneous/duplicate incident reports strictly while in `open` status; once triaged (`in_progress`, `resolved`, `closed`), reports are locked for audit integrity.
+* **API Endpoint & DB Tables:** `PATCH /api/center-issue-reports/{id}`, `DELETE /api/center-issue-reports/{id}` | `center_issue_reports`.
 
 ---
 
-### Package 8: Resource Requests & Response Routing
+### Package 8: Normalized Resource Requests & Response Coordination
 
-#### UC-38: File In-Center Resource Supply Request
-* **Actors:** Evacuation Personnel, Evacuation Admin
-* **Description:** Logs urgent resource deficits for drinking water, hygiene kits, food packs, or response manpower.
-* **Input Payload:** `evacuation_center_id`, `resource_type`, `quantity`, `description`.
-* **API Endpoint & DB Tables:** `POST /api/resource-requests` | `resource_requests`, `resource_request_statuses`.
-
-#### UC-39: Monitor Requests via Kanban / List Board
+#### UC-38: Submit Normalized In-Center Resource or Personnel Request
 * **Actors:** Evacuation Personnel, Evacuation Admin, Super Admin
-* **Description:** Interactive status tracking (`pending` → `acknowledged` → `approved` / `rejected` → `delivered`).
-* **API Endpoint & DB Tables:** `GET /api/resource-requests` | `resource_requests`.
+* **Description:** Logs urgent shelter requisitions for relief supplies or response personnel using the normalized `resource_request_types` catalog (`GET /api/resource-request-types`), recording `resource_type_id` FK, `category` (`resource` / `personnel`), synchronized `resource_type` label (or custom specification when `Other` is selected), `quantity`, and optional notes, while notifying administrators via `user_notifications`.
+* **Input Payload:** `evacuation_center_id`, `resource_type_id`, `resource_type`, `category`, `quantity`, `description`.
+* **API Endpoint & DB Tables:** `GET /api/resource-request-types`, `POST /api/resource-requests` | `resource_requests`, `resource_request_types`, `resource_request_status`, `user_notifications`.
 
-#### UC-40: Update Logistics Request Status
-* **Actors:** Evacuation Admin, Super Admin
-* **Description:** Admin reviews demand, adjusts approved quantities, and advances dispatch milestones.
-* **API Endpoint & DB Tables:** `PATCH /api/resource-requests/{id}/status` | `resource_requests`.
+#### UC-39: Monitor Requests & Status Lifecycle via Kanban / List Board
+* **Actors:** Evacuation Personnel, Evacuation Admin, Super Admin
+* **Description:** Interactive monitoring across a 5-stage Kanban board and List View (`pending` → `acknowledged` → `approved` / `rejected` → `delivered`) with side-drawer inspection. Pending requests can be cancelled/deleted prior to acknowledgment (`DELETE /api/resource-requests/{id}`).
+* **API Endpoint & DB Tables:** `GET /api/resource-requests`, `DELETE /api/resource-requests/{id}` | `resource_requests`, `resource_request_types`, `resource_request_status`.
 
-#### UC-41: Route Supply / Personnel Aid to ResQperation
-* **Actors:** System Automated Gateway / Evac Admin
-* **Description:** Forwards critical resource or search-and-rescue demands directly to the ResQperation incident command system.
-* **External Integration:** ResQperation REST API bridge.
+#### UC-40: Synchronize External Logistics Status Updates (ResQperation Managed)
+* **Actors:** ResQperation System (Shared DB / Response Coordinator)
+* **Description:** Resource request validation, approval, rejection, and delivery status updates are governed externally by the Barangay HQ / ResQperation response system rather than manually overridden by EvaTrack admins, ensuring single-authority logistics accountability while EvaTrack reflects live status changes in real time.
+* **DB Tables:** `resource_requests`, `resource_request_status`.
+
+#### UC-41: Expose Shelter Resource & Personnel Demands to ResQperation
+* **Actors:** System Shared Database / External Reporting Bridge
+* **Description:** Shares normalized `resource_requests` and `resource_request_types` records directly with ResQperation for HQ triage, dispatch coordination, and TrackingAid relief handoff.
+* **External Integration:** Shared operational MySQL database (`resource_requests`, `resource_request_types`, `resource_request_status`).
 
 ---
 
@@ -506,22 +523,24 @@ flowchart LR
 
 ---
 
-### Package 10: Disaster Event Coordination
+### Package 10: Disaster Event Synchronization & Post-Event Lifecycle
 
-#### UC-49: Declare Disaster Event
-* **Actors:** Evacuation Admin, Super Admin
-* **Description:** Initializes a new emergency umbrella (typhoon, flood, landslide, earthquake) with disaster type, severity, and operational jurisdiction.
-* **API Endpoint & DB Tables:** `POST /api/events` | `disaster_events`, `disaster_types`.
+> **Architectural Boundary Note:** Disaster event declaration and closure are authored externally in the shared database (`disaster_events`) by the Barangay HQ / ResQperation platform. EvaTrack listens directly to `disaster_events` (`started_at`, `ended_at`) to govern active admissions and automatically reset live operational displays without destroying historical logs.
 
-#### UC-50: Track Active & Historical Disaster Scenarios
+#### UC-49: Monitor Active Disaster Events from Shared Database
+* **Actors:** Evacuation Personnel, Evacuation Admin, Super Admin, Resident / Household (Public Banner)
+* **Description:** Reads ongoing disaster emergencies (`ended_at IS NULL`) from `disaster_events` to enable household intake admissions, scope operational dashboards, and display active emergency banners on the public map portal.
+* **API Endpoint & DB Tables:** `GET /api/events`, `GET /api/events/active`, `GET /api/public/events/active` | `disaster_events`, `disaster_types`, `severity_levels`.
+
+#### UC-50: Review Historical Disaster Scenarios & Event Logs
 * **Actors:** Evacuation Personnel, Evacuation Admin, Super Admin
-* **Description:** Monitors live operational events and reviews completed past disaster operations.
-* **API Endpoint & DB Tables:** `GET /api/events/active`, `GET /api/events/history` | `disaster_events`.
+* **Description:** Inspects completed past disaster events (`ended_at IS NOT NULL`) and filters historical center evacuation rosters, analytics, and DROMIC/PDF exports by specific `event_id` without mixing them into live shelter counts.
+* **API Endpoint & DB Tables:** `GET /api/events/history`, `GET /api/evacuations?event_id={id}` | `disaster_events`, `evacuation_records`, `event_center_history`.
 
-#### UC-51: Terminate Disaster Event
-* **Actors:** Evacuation Admin, Super Admin
-* **Description:** Formally concludes the disaster operational phase, setting `ended_at` and archiving associated center deployments.
-* **API Endpoint & DB Tables:** `PATCH /api/events/{id}/end` | `disaster_events`.
+#### UC-51: Automatic Live Operational Reset Upon External Event Closure
+* **Actors:** System Automated Shared-DB Listener (Triggered by ResQperation setting `disaster_events.ended_at`)
+* **Description:** As soon as an active disaster event's `ended_at` timestamp is populated in `disaster_events`, EvaTrack automatically clears stale `evacuation_centers.current_event_id` pointers, resets live center and accommodation unit occupancy counts to `0`, releases stale `unit_allocations`, and resets household statuses (`Evacuated` / `Returned Home`) back to default (`Not Evacuated`) across live views — while **immutably preserving** all historical `evacuation_records` and `evacuated_members` rows for auditing and reports.
+* **DB Tables:** `disaster_events`, `evacuation_centers`, `evacuation_records`, `unit_allocations`.
 
 ---
 
@@ -556,15 +575,15 @@ flowchart LR
 | **UC-08 Deactivate / Soft-Delete User** | ✓ | ✓ (Personnel) | — | — | — | — |
 | **UC-09 Assign Personnel to Center Station** | ✓ | ✓ | — | — | — | — |
 | **UC-10 Create Evacuation Center** | ✓ | ✓ | — | — | — | — |
-| **UC-11 Configure Accommodation Units** | ✓ | ✓ | — | — | — | — |
-| **UC-12 Update Center Details & Status** | ✓ | ✓ | — | — | — | — |
+| **UC-11 Configure & Toggle Units** | ✓ | ✓ | ✓ (Assigned) | — | — | — |
+| **UC-12 Update Center & Toggle Status** | ✓ | ✓ | — | — | — | — |
 | **UC-13 Monitor Center Capacity Rates** | ✓ | ✓ | ✓ | — | — | — |
 | **UC-14 Auto-Update Shelter Capacity** | *System* | *System* | *System* | — | — | — |
 | **UC-15 Assign Shelters to Event** | ✓ | ✓ | — | — | — | — |
-| **UC-16 Verify via QR Scanner** | ✓ | ✓ | ✓ | Presents QR | Syncs data | — |
-| **UC-17 Verify via Demographic Search** | ✓ | ✓ | ✓ | Presents ID | Syncs data | — |
-| **UC-18 Admit Household & Set Evacuated** | ✓ | ✓ | ✓ | Admitted | — | — |
-| **UC-19 Allocate Accommodation Unit** | ✓ | ✓ | ✓ | Allocated | — | — |
+| **UC-16 Verify via QR Scanner** | — | — | ✓ | Presents QR | Syncs data | — |
+| **UC-17 Verify via Demographic Search** | — | — | ✓ | Presents ID | Syncs data | — |
+| **UC-18 Admit Household (Active Event)** | — | — | ✓ | Admitted | — | Event State |
+| **UC-19 Allocate Accommodation Unit** | — | — | ✓ | Allocated | — | — |
 | **UC-20 Monitor In-Center Stay Duration** | ✓ | ✓ | ✓ | — | — | — |
 | **UC-21 Update Member-Level Status** | ✓ | ✓ | ✓ | — | — | — |
 | **UC-22 Process Checkout & Free Space** | ✓ | ✓ | ✓ | Released | — | — |
@@ -572,31 +591,32 @@ flowchart LR
 | **UC-24 Sync Master Demographics** | *System* | ✓ | — | — | **Source** | — |
 | **UC-25 Restrict Demographic Data** | *Policy* | *Policy* | *Policy* | Hidden | Isolated | — |
 | **UC-26 Compute Vulnerability Metrics** | *System* | *System* | *System* | — | — | — |
-| **UC-27 View Age Cohorts Breakdown** | ✓ | ✓ | — | — | — | — |
-| **UC-28 View Pregnant Women Count** | ✓ | ✓ | — | — | — | — |
-| **UC-29 View PWD / Special Needs Count**| ✓ | ✓ | — | — | — | — |
-| **UC-30 View Gender Demographics** | ✓ | ✓ | — | — | — | — |
-| **UC-31 View Total Affected Population** | ✓ | ✓ | — | — | — | — |
-| **UC-32 Export System-Wide Summaries** | **✓ (Exclusive)** | — | — | — | — | — |
+| **UC-27 View Age Cohorts Breakdown** | ✓ | ✓ | ✓ (Assigned) | — | — | — |
+| **UC-28 View Pregnant Women Count** | ✓ | ✓ | ✓ (Assigned) | — | — | — |
+| **UC-29 View PWD / Special Needs Count**| ✓ | ✓ | ✓ (Assigned) | — | — | — |
+| **UC-30 View Gender Demographics** | ✓ | ✓ | ✓ (Assigned) | — | — | — |
+| **UC-31 View Total Affected Population** | ✓ | ✓ | ✓ (Assigned) | — | — | — |
+| **UC-32 Export JSON & Official PDF Reports** | ✓ | ✓ | ✓ (Assigned) | — | — | — |
+| **UC-32A External M2M Reports (JSON/PDF)** | *System* | — | — | — | **Consumer** | — |
 | **UC-33 Report Incident / Center Issue** | ✓ | ✓ | ✓ | — | — | — |
-| **UC-34 Upload Evidence Photo** | ✓ | ✓ | ✓ | — | — | — |
-| **UC-35 Monitor Issues Kanban Board** | ✓ | ✓ | ✓ | — | — | — |
-| **UC-36 Triage & Update Issue Status** | ✓ | ✓ | — | — | — | — |
-| **UC-37 Resolve or Delete Incident** | ✓ | ✓ | — | — | — | — |
-| **UC-38 File Resource Supply Request** | ✓ | ✓ | ✓ | — | — | — |
+| **UC-34 Upload Photo / Video Evidence** | ✓ | ✓ | ✓ | — | — | — |
+| **UC-35 Monitor Issues Kanban & List** | ✓ | ✓ | ✓ | — | — | — |
+| **UC-36 Triage Issue Status (w/ Caution)** | ✓ | ✓ | — | — | — | — |
+| **UC-37 Edit / Delete Open Incident** | ✓ | ✓ | ✓ (Own Open) | — | — | — |
+| **UC-38 Submit Normalized Resource Request** | ✓ | ✓ | ✓ | — | — | — |
 | **UC-39 Monitor Resource Demands Board**| ✓ | ✓ | ✓ | — | — | — |
-| **UC-40 Update Resource Request Status** | ✓ | ✓ | — | — | — | — |
-| **UC-41 Route Aid to ResQperation** | *System* | ✓ | — | — | — | **Target** |
+| **UC-40 Sync External Logistics Status** | — | — | — | — | — | **Authority** |
+| **UC-41 Share Demands w/ ResQperation** | *System* | *System* | *System* | — | — | **Target** |
 | **UC-42 Broadcast Emergency SMS** | ✓ | ✓ | — | **Receives** | — | — |
 | **UC-43 Dispatch Mobile Push Alerts** | ✓ | ✓ | — | **Receives** | — | **Gateway** |
 | **UC-44 Configure Recurring Dispatches** | ✓ | ✓ | — | **Receives** | — | **Gateway** |
 | **UC-45 Filter Target Audience** | ✓ | ✓ | — | — | — | — |
-| **UC-46 Auto-Draft EVATRACK ADVISORY** | ✓ | ✓ | — | **Receives** | — | — |
+| **UC-46 Include Center Status Advisory** | ✓ | ✓ | — | **Receives** | — | — |
 | **UC-47 Monitor Dispatch Logs & Rates** | ✓ | ✓ | — | — | — | — |
 | **UC-48 Cancel / Abort Scheduled Alert** | ✓ | ✓ | — | — | — | — |
-| **UC-49 Declare Disaster Event** | ✓ | ✓ | — | — | — | — |
-| **UC-50 Track Active & Historical Events**| ✓ | ✓ | ✓ | — | — | — |
-| **UC-51 Terminate Disaster Event** | ✓ | ✓ | — | — | — | — |
+| **UC-49 Monitor Active Shared-DB Events** | ✓ | ✓ | ✓ | Views Banner | — | **Source** |
+| **UC-50 Review Historical Event Logs** | ✓ | ✓ | ✓ | — | — | — |
+| **UC-51 Auto-Reset Live Views on Event End**| *System* | *System* | *System* | — | — | **Trigger** |
 | **UC-52 Emergency Override of Admins** | **✓ (Exclusive)** | — | — | — | — | — |
 | **UC-53 Emergency Override of Personnel**| **✓ (Exclusive)** | — | — | — | — | — |
 | **UC-54 Global System Oversight** | **✓ (Exclusive)** | — | — | — | — | — |

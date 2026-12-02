@@ -10,8 +10,8 @@ class DeleteAccommodationUnitAction
         private AccommodationUnitRepositoryInterface $repository
     ) {}
 
-    public function execute(int $unitId, string $centerId): void
+    public function execute(int $unitId, string $centerId): \App\Domains\AccommodationUnits\Models\AccommodationUnit
     {
-        $this->repository->deleteUnit($unitId, $centerId);
+        return $this->repository->deleteUnit($unitId, $centerId);
     }
 }

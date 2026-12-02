@@ -40,9 +40,11 @@ class EloquentEvacuationRepository implements EvacuationRepositoryInterface
         }
 
         if ($filters->eventId !== null) {
-            $query->where(function ($q) use ($filters) {
-                $q->where('event_id', $filters->eventId)
-                  ->orWhereNull('event_id');
+            $query->where('event_id', $filters->eventId);
+        } elseif (!$filters->includeEnded) {
+            // Live operational view: strictly require an active ongoing disaster event
+            $query->whereHas('event', function ($eq) {
+                $eq->whereNull('ended_at');
             });
         }
 
@@ -179,24 +181,20 @@ class EloquentEvacuationRepository implements EvacuationRepositoryInterface
 
     public function getEvacuatedCenterIdsForMembers(array $memberIds): array
     {
-        // Auto-close any stale evacuation records belonging to ended disaster events
-        $staleRecordIds = EvacuationRecord::where('household_status_id', HouseholdStatus::EVACUATED)
-            ->whereNotNull('event_id')
+        // Release stale unit allocations for ended disaster events without mutating historical evacuation_records logs
+        $endedEventRecordIds = EvacuationRecord::whereNotNull('event_id')
             ->where(function ($q) {
                 $q->whereDoesntHave('event')
                   ->orWhereHas('event', function ($eq) {
                       $eq->whereNotNull('ended_at');
                   });
             })
+            ->whereHas('unitAllocations')
             ->pluck('evacuation_id')
             ->toArray();
 
-        if (!empty($staleRecordIds)) {
-            HouseholdStatus::ensureSeeded();
-            EvacuationRecord::whereIn('evacuation_id', $staleRecordIds)->update([
-                'household_status_id' => HouseholdStatus::CHECKED_OUT,
-            ]);
-            \App\Domains\AccommodationUnits\Models\UnitAllocation::whereIn('evacuation_id', $staleRecordIds)->delete();
+        if (!empty($endedEventRecordIds)) {
+            \App\Domains\AccommodationUnits\Models\UnitAllocation::whereIn('evacuation_id', $endedEventRecordIds)->delete();
         }
 
         return EvacuationRecord::where('household_status_id', HouseholdStatus::EVACUATED)

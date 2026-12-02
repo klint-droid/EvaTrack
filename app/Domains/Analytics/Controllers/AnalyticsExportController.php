@@ -8,16 +8,27 @@ use App\Domains\Evacuations\Models\EvacuatedMember;
 use App\Domains\EvacuationEvents\Models\DisasterEvent;
 use App\Domains\ResourceRequests\Models\ResourceRequest;
 use App\Domains\CenterIssueReports\Models\CenterIssueReport;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Illuminate\Support\Str;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Symfony\Component\HttpFoundation\Response;
 use Carbon\Carbon;
 use OpenApi\Attributes as OA;
 use App\Http\Controllers\API\BaseApiController;
+use App\Domains\Analytics\Support\AnalyticsDateRange;
 
 class AnalyticsExportController extends BaseApiController
 {
+    protected function authorizeRole(string ...$roles): void
+    {
+        if (request()->attributes->get('is_external_api') === true) {
+            return;
+        }
+        parent::authorizeRole(...$roles);
+    }
+
     // ─── SHARED FILTER HELPERS ───
 
 
@@ -30,28 +41,52 @@ class AnalyticsExportController extends BaseApiController
             $query->where('event_id', $request->event_id);
         }
 
-        if ($user->isEvacPersonnel() && $user->assigned_center_id) {
+        if ($user && $user->isEvacPersonnel() && $user->assigned_center_id) {
             $query->where($centerField, $user->assigned_center_id);
         } elseif ($request->filled('center_id') && $request->center_id !== 'all') {
             $query->where($centerField, $request->center_id);
         }
 
-        if ($request->filled('start_date')) {
-            $query->whereDate($dateField, '>=', $request->start_date);
+        $this->applyDateWindow($request, $query, $dateField);
+
+        return $query;
+    }
+
+    /**
+     * Applies the time window (`range` = 24h | 3d | 7d | all) or legacy
+     * start_date / end_date bounds to the given datetime column.
+     */
+    private function applyDateWindow(Request $request, $query, string $dateField = 'created_at', bool $fallbackToEventTimeline = false)
+    {
+        [$start, $end] = AnalyticsDateRange::fromRequest($request);
+
+        if ($start) {
+            $query->where($dateField, '>=', $start);
         }
-        if ($request->filled('end_date')) {
-            $query->whereDate($dateField, '<=', $request->end_date);
+        if ($end) {
+            $query->where($dateField, '<=', $end);
+        }
+
+        if ($fallbackToEventTimeline && !$start && !$end && $request->filled('event_id') && $request->event_id !== 'all') {
+            $event = DisasterEvent::find($request->event_id);
+            if ($event?->started_at) {
+                $query->where($dateField, '>=', $event->started_at);
+            }
+            if ($event?->ended_at) {
+                $query->where($dateField, '<=', $event->ended_at);
+            }
         }
 
         return $query;
     }
 
-    private function getFilterMeta(Request $request, $records = null): array
+    public function getFilterMeta(Request $request, $records = null): array
     {
+        $selectedEvent = null;
         $eventName = null;
         if ($request->filled('event_id') && $request->event_id !== 'all') {
-            $event = DisasterEvent::find($request->event_id);
-            $eventName = $event?->name ?? $request->event_id;
+            $selectedEvent = DisasterEvent::find($request->event_id);
+            $eventName = $selectedEvent?->name ?? $request->event_id;
         }
 
         // If not explicitly set or 'all', infer event name from evacuated records
@@ -72,7 +107,7 @@ class AnalyticsExportController extends BaseApiController
 
         $centerName = 'All Centers';
         $user = Auth::user();
-        if ($user->isEvacPersonnel() && $user->assigned_center_id) {
+        if ($user && $user->isEvacPersonnel() && $user->assigned_center_id) {
             $center = EvacuationCenter::find($user->assigned_center_id);
             $centerName = $center?->name ?? 'Assigned Center';
         } elseif ($request->filled('center_id') && $request->center_id !== 'all') {
@@ -80,21 +115,44 @@ class AnalyticsExportController extends BaseApiController
             $centerName = $center?->name ?? $request->center_id;
         }
 
+        [$windowStart, $windowEnd] = AnalyticsDateRange::fromRequest($request, $selectedEvent);
+        $rangeLabel = AnalyticsDateRange::label($request->input('range'), $selectedEvent);
+
+        if (!$windowStart && !$windowEnd && $selectedEvent) {
+            $windowStart = $selectedEvent->started_at?->format('Y-m-d H:i:s');
+            $windowEnd   = $selectedEvent->ended_at?->format('Y-m-d H:i:s') ?? 'Ongoing';
+        }
+
         return [
             'event' => $eventName,
             'center' => $centerName,
-            'start_date' => $request->input('start_date', 'N/A'),
-            'end_date' => $request->input('end_date', 'N/A'),
-            'generated_at' => now()->format('Y-m-d H:i:s'),
-            'generated_by' => Auth::user()?->name ?? 'EvaTrack Administrator',
+            'range' => $rangeLabel,
+            'start_date' => $windowStart ?? 'N/A',
+            'end_date' => $windowEnd ?? 'N/A',
+            'generated_at' => now()->toIso8601String(),
+            'generated_by' => Auth::user()?->name ?? 'External System API',
         ];
     }
 
-    private function respond(Request $request, array $headers, array $rows, string $filePrefix, string $pdfView, array $pdfData, array $totalsRows = [])
+    /**
+     * Returns structured inline JSON by default, or renders an official EvaTrack PDF
+     * when `format=pdf` is requested.
+     */
+    private function respond(Request $request, array $headers, array $rows, string $filePrefix, string $pdfView, array $pdfData, array $totalsRows = []): Response
     {
-        $format = $request->input('format', 'csv');
+        $format = strtolower((string) $request->input('format', 'json'));
 
         if ($format === 'pdf') {
+            $pdfMeta = $pdfData['meta'] ?? $this->getFilterMeta($request);
+            if (!empty($pdfMeta['generated_at'])) {
+                try {
+                    $pdfMeta['generated_at'] = Carbon::parse($pdfMeta['generated_at'])->format('Y-m-d H:i:s');
+                } catch (\Throwable) {
+                    // Keep original timestamp string if parsing fails
+                }
+            }
+            $pdfData['meta'] = $pdfMeta;
+
             $pdf = Pdf::loadView($pdfView, $pdfData)
                 ->setPaper('a4', 'landscape')
                 ->setOption('isRemoteEnabled', true);
@@ -103,65 +161,53 @@ class AnalyticsExportController extends BaseApiController
             return $pdf->download($fileName);
         }
 
-        $meta = $pdfData['meta'] ?? [];
-        if (!empty($meta)) {
-            $meta['title'] = $pdfData['title'] ?? $filePrefix;
+        $normalizedKeys = array_map(function (string $header) {
+            $clean = trim(preg_replace('/[^A-Za-z0-9]+/', ' ', $header));
+            return Str::snake(strtolower($clean));
+        }, $headers);
+
+        $structuredRows = [];
+        foreach ($rows as $row) {
+            // Skip visual-only section separator rows (where all but first column are empty)
+            $nonEmpty = array_filter($row, fn($v) => $v !== '' && $v !== null);
+            if (count($nonEmpty) === 0) {
+                continue;
+            }
+            if (count($nonEmpty) === 1 && count($headers) > 2 && ($row[1] ?? '') === '' && ($row[2] ?? '') === '') {
+                continue;
+            }
+
+            $item = [];
+            foreach ($normalizedKeys as $idx => $key) {
+                if ($key === '') continue;
+                $item[$key] = $row[$idx] ?? null;
+            }
+            $structuredRows[] = $item;
         }
 
-        $fileName = $filePrefix . '_' . now()->format('Y-m-d') . '.csv';
-        return $this->streamCsv($fileName, $headers, $rows, $meta, $totalsRows);
-    }
-
-    private function streamCsv(string $fileName, array $headers, array $rows, array $meta = [], array $totalsRows = []): StreamedResponse
-    {
-        return new StreamedResponse(function () use ($headers, $rows, $meta, $totalsRows) {
-            $handle = fopen('php://output', 'w');
-            fprintf($handle, chr(0xEF) . chr(0xBB) . chr(0xBF));
-
-            // ── Meta block (self-describing header for Excel/Sheets) ──
-            if (!empty($meta)) {
-                fputcsv($handle, ['EvaTrack Emergency Response Platform — Analytics Export']);
-                fputcsv($handle, []);
-                fputcsv($handle, ['Report',            $meta['title'] ?? '']);
-                fputcsv($handle, ['Disaster Event',     $meta['event'] ?? 'All Events']);
-                fputcsv($handle, ['Evacuation Center',  $meta['center'] ?? 'All Centers']);
-                fputcsv($handle, ['Date Range',
-                    ($meta['start_date'] !== 'N/A' || $meta['end_date'] !== 'N/A')
-                        ? ($meta['start_date'] . ' to ' . $meta['end_date'])
-                        : 'All Dates'
-                ]);
-                fputcsv($handle, ['Generated By',      $meta['generated_by'] ?? '']);
-                fputcsv($handle, ['Generated At',      $meta['generated_at'] ?? '']);
-                fputcsv($handle, []);
-                fputcsv($handle, ['NOTE: For official DRRM use only. Do not redistribute without authorization.']);
-                fputcsv($handle, []);
-                fputcsv($handle, ['--- DATA STARTS BELOW ---']);
-                fputcsv($handle, []);
-            }
-
-            // ── Column headers + data rows ──
-            fputcsv($handle, $headers);
-            foreach ($rows as $row) {
-                fputcsv($handle, $row);
-            }
-
-            // ── Totals / summary block ──
-            if (!empty($totalsRows)) {
-                fputcsv($handle, []);
-                fputcsv($handle, ['--- SUMMARY TOTALS ---']);
-                foreach ($totalsRows as $tr) {
-                    fputcsv($handle, $tr);
+        $summary = $pdfData['summaryStats'] ?? [];
+        if (empty($summary) && !empty($totalsRows)) {
+            foreach ($totalsRows as $tr) {
+                if (count($tr) >= 2 && ($tr[0] ?? '') !== '') {
+                    $k = Str::snake(strtolower(trim(preg_replace('/[^A-Za-z0-9]+/', ' ', (string) $tr[0]))));
+                    if ($k !== '') {
+                        $summary[$k] = $tr[1];
+                    }
                 }
             }
+        }
 
-            fputcsv($handle, []);
-            fputcsv($handle, ['Generated by EvaTrack Emergency Response Platform — ' . now()->format('F j, Y H:i')]);
+        $meta = $pdfData['meta'] ?? $this->getFilterMeta($request);
+        $meta['title'] = $pdfData['title'] ?? $filePrefix;
+        $meta['record_count'] = count($structuredRows);
 
-            fclose($handle);
-        }, 200, [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="' . $fileName . '"',
-            'Cache-Control' => 'no-cache, no-store, must-revalidate',
+        return response()->json([
+            'status'      => 'success',
+            'report_type' => strtolower($filePrefix),
+            'format'      => 'json',
+            'meta'        => $meta,
+            'summary'     => $summary,
+            'data'        => $structuredRows,
         ]);
     }
 
@@ -229,7 +275,7 @@ class AnalyticsExportController extends BaseApiController
     #[OA\Parameter(name: 'center_id', in: 'query', description: 'Filter by center ID', required: false, schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'start_date', in: 'query', description: 'Start date filter', required: false, schema: new OA\Schema(type: 'string', format: 'date'))]
     #[OA\Parameter(name: 'end_date', in: 'query', description: 'End date filter', required: false, schema: new OA\Schema(type: 'string', format: 'date'))]
-    #[OA\Parameter(name: 'format', in: 'query', description: 'Export format (csv, pdf)', required: false, schema: new OA\Schema(type: 'string', enum: ['csv', 'pdf'], default: 'csv'))]
+    #[OA\Parameter(name: 'format', in: 'query', description: 'Export format (json, pdf)', required: false, schema: new OA\Schema(type: 'string', enum: ['json', 'pdf'], default: 'json'))]
     #[OA\Response(response: 200, description: 'Success')]
     #[OA\Response(response: 401, description: 'Unauthenticated')]
     public function dromicMasterList(Request $request)
@@ -410,7 +456,7 @@ class AnalyticsExportController extends BaseApiController
     #[OA\Parameter(name: 'center_id', in: 'query', description: 'Filter by center ID', required: false, schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'start_date', in: 'query', description: 'Start date filter', required: false, schema: new OA\Schema(type: 'string', format: 'date'))]
     #[OA\Parameter(name: 'end_date', in: 'query', description: 'End date filter', required: false, schema: new OA\Schema(type: 'string', format: 'date'))]
-    #[OA\Parameter(name: 'format', in: 'query', description: 'Export format (csv, pdf)', required: false, schema: new OA\Schema(type: 'string', enum: ['csv', 'pdf'], default: 'csv'))]
+    #[OA\Parameter(name: 'format', in: 'query', description: 'Export format (json, pdf)', required: false, schema: new OA\Schema(type: 'string', enum: ['json', 'pdf'], default: 'json'))]
     #[OA\Response(response: 200, description: 'Success')]
     #[OA\Response(response: 401, description: 'Unauthenticated')]
     public function demographicSummary(Request $request)
@@ -488,7 +534,7 @@ class AnalyticsExportController extends BaseApiController
     #[OA\Parameter(name: 'center_id', in: 'query', description: 'Filter by center ID', required: false, schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'start_date', in: 'query', description: 'Start date filter', required: false, schema: new OA\Schema(type: 'string', format: 'date'))]
     #[OA\Parameter(name: 'end_date', in: 'query', description: 'End date filter', required: false, schema: new OA\Schema(type: 'string', format: 'date'))]
-    #[OA\Parameter(name: 'format', in: 'query', description: 'Export format (csv, pdf)', required: false, schema: new OA\Schema(type: 'string', enum: ['csv', 'pdf'], default: 'csv'))]
+    #[OA\Parameter(name: 'format', in: 'query', description: 'Export format (json, pdf)', required: false, schema: new OA\Schema(type: 'string', enum: ['json', 'pdf'], default: 'json'))]
     #[OA\Response(response: 200, description: 'Success')]
     #[OA\Response(response: 401, description: 'Unauthenticated')]
     public function centerUtilization(Request $request)
@@ -554,7 +600,7 @@ class AnalyticsExportController extends BaseApiController
     #[OA\Parameter(name: 'center_id', in: 'query', description: 'Filter by center ID', required: false, schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'start_date', in: 'query', description: 'Start date filter', required: false, schema: new OA\Schema(type: 'string', format: 'date'))]
     #[OA\Parameter(name: 'end_date', in: 'query', description: 'End date filter', required: false, schema: new OA\Schema(type: 'string', format: 'date'))]
-    #[OA\Parameter(name: 'format', in: 'query', description: 'Export format (csv, pdf)', required: false, schema: new OA\Schema(type: 'string', enum: ['csv', 'pdf'], default: 'csv'))]
+    #[OA\Parameter(name: 'format', in: 'query', description: 'Export format (json, pdf)', required: false, schema: new OA\Schema(type: 'string', enum: ['json', 'pdf'], default: 'json'))]
     #[OA\Response(response: 200, description: 'Success')]
     #[OA\Response(response: 401, description: 'Unauthenticated')]
     public function vulnerableGroups(Request $request)
@@ -624,7 +670,7 @@ class AnalyticsExportController extends BaseApiController
     #[OA\Parameter(name: 'center_id', in: 'query', description: 'Filter by center ID', required: false, schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'start_date', in: 'query', description: 'Start date filter', required: false, schema: new OA\Schema(type: 'string', format: 'date'))]
     #[OA\Parameter(name: 'end_date', in: 'query', description: 'End date filter', required: false, schema: new OA\Schema(type: 'string', format: 'date'))]
-    #[OA\Parameter(name: 'format', in: 'query', description: 'Export format (csv, pdf)', required: false, schema: new OA\Schema(type: 'string', enum: ['csv', 'pdf'], default: 'csv'))]
+    #[OA\Parameter(name: 'format', in: 'query', description: 'Export format (json, pdf)', required: false, schema: new OA\Schema(type: 'string', enum: ['json', 'pdf'], default: 'json'))]
     #[OA\Response(response: 200, description: 'Success')]
     #[OA\Response(response: 401, description: 'Unauthenticated')]
     public function resourceRequests(Request $request)
@@ -635,13 +681,15 @@ class AnalyticsExportController extends BaseApiController
         $query = ResourceRequest::with(['center', 'requester', 'handler', 'status']);
 
         $user = Auth::user();
-        if ($user->isEvacPersonnel() && $user->assigned_center_id) {
+        if ($user && $user->isEvacPersonnel() && $user->assigned_center_id) {
             $query->where('evacuation_center_id', $user->assigned_center_id);
         } elseif ($request->filled('center_id') && $request->center_id !== 'all') {
             $query->where('evacuation_center_id', $request->center_id);
+        } elseif ($request->filled('event_id') && $request->event_id !== 'all') {
+            $centerIds = EvacuationRecord::where('event_id', $request->event_id)->pluck('center_id')->unique()->filter();
+            $query->whereIn('evacuation_center_id', $centerIds);
         }
-        if ($request->filled('start_date')) $query->whereDate('created_at', '>=', $request->start_date);
-        if ($request->filled('end_date')) $query->whereDate('created_at', '<=', $request->end_date);
+        $this->applyDateWindow($request, $query, 'created_at', true);
 
         $items = $query->latest()->get();
 
@@ -688,7 +736,7 @@ class AnalyticsExportController extends BaseApiController
     #[OA\Parameter(name: 'center_id', in: 'query', description: 'Filter by center ID', required: false, schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'start_date', in: 'query', description: 'Start date filter', required: false, schema: new OA\Schema(type: 'string', format: 'date'))]
     #[OA\Parameter(name: 'end_date', in: 'query', description: 'End date filter', required: false, schema: new OA\Schema(type: 'string', format: 'date'))]
-    #[OA\Parameter(name: 'format', in: 'query', description: 'Export format (csv, pdf)', required: false, schema: new OA\Schema(type: 'string', enum: ['csv', 'pdf'], default: 'csv'))]
+    #[OA\Parameter(name: 'format', in: 'query', description: 'Export format (json, pdf)', required: false, schema: new OA\Schema(type: 'string', enum: ['json', 'pdf'], default: 'json'))]
     #[OA\Response(response: 200, description: 'Success')]
     #[OA\Response(response: 401, description: 'Unauthenticated')]
     public function centerIssues(Request $request)
@@ -699,13 +747,15 @@ class AnalyticsExportController extends BaseApiController
         $query = CenterIssueReport::with(['center', 'reporter', 'handler', 'category', 'severityLevel', 'status']);
 
         $user = Auth::user();
-        if ($user->isEvacPersonnel() && $user->assigned_center_id) {
+        if ($user && $user->isEvacPersonnel() && $user->assigned_center_id) {
             $query->where('evacuation_center_id', $user->assigned_center_id);
         } elseif ($request->filled('center_id') && $request->center_id !== 'all') {
             $query->where('evacuation_center_id', $request->center_id);
+        } elseif ($request->filled('event_id') && $request->event_id !== 'all') {
+            $centerIds = EvacuationRecord::where('event_id', $request->event_id)->pluck('center_id')->unique()->filter();
+            $query->whereIn('evacuation_center_id', $centerIds);
         }
-        if ($request->filled('start_date')) $query->whereDate('created_at', '>=', $request->start_date);
-        if ($request->filled('end_date')) $query->whereDate('created_at', '<=', $request->end_date);
+        $this->applyDateWindow($request, $query, 'created_at', true);
 
         $items = $query->latest()->get();
 
@@ -797,10 +847,14 @@ class AnalyticsExportController extends BaseApiController
         ];
 
         $meta = $this->getFilterMeta($request);
-        $meta['title'] = 'Daily Intake Trends';
+        $meta['title'] = 'Hourly Intake Trends';
 
-        $fileName = 'Daily_Intake_' . now()->format('Y-m-d') . '.csv';
-        return $this->streamCsv($fileName, $headers, $rows, $meta, $totalsRows);
+        return $this->respond($request, $headers, $rows, 'Daily_Intake', 'exports.table-report', [
+            'meta' => $meta,
+            'headers' => $headers,
+            'rows' => $rows,
+            'title' => 'Hourly Intake Trends',
+        ], $totalsRows);
     }
 }
 

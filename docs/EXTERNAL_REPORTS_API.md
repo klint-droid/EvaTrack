@@ -344,19 +344,23 @@ Route::prefix('v1/external')->group(function () {
 
 ## 5. API Specification & Endpoints
 
-### 5.1 Endpoint 1: Generate Report (POST)
+### 5.1 Endpoint 1: Fetch Raw JSON or Generate Official PDF Report
 
-* **URL:** `POST /api/v1/external/reports/generate`
+* **URLs:**
+  * `GET /api/v1/external/reports` — Fetch raw structured JSON directly (default `format=json`).
+  * `POST /api/v1/external/reports/generate` — Fetch raw JSON (`format: "json"`, default) or generate an official EvaTrack PDF with a 30-minute expiring signed URL (`format: "pdf"`).
 * **Headers:**
   * `X-API-KEY: <SECRET_API_KEY>` (Required)
   * `Content-Type: application/json`
   * `Accept: application/json`
 
-#### Request Body
+#### Request Body (Official PDF Generation)
 ```json
 {
-  "report_type": "demographics",
+  "report_type": "general",
   "format": "pdf",
+  "event_id": "all",
+  "center_id": "all",
   "start_date": "2026-10-01",
   "end_date": "2026-10-08"
 }
@@ -365,32 +369,37 @@ Route::prefix('v1/external')->group(function () {
 #### Parameters
 | Field | Type | Required | Allowed Values | Description |
 | :--- | :---: | :---: | :--- | :--- |
-| `report_type` | String | **Yes** | `demographics`, `dromic`, `utilization`, `vulnerable`, `general` | Category of report. |
-| `format` | String | No | `pdf` (default), `csv` | Export format. |
+| `report_type` | String | No | `general` (default), `all`, `dromic`, `demographics`, `utilization`, `vulnerable`, `resources`, `issues`, `daily-intake` | Category of report. |
+| `format` | String | No | `json` (default), `pdf` | `json` returns structured live data inline; `pdf` renders the official EvaTrack PDF and returns a signed `download_url`. |
+| `event_id` | String | No | `all` or Event ID | Filter by disaster event. |
+| `center_id` | String | No | `all` or Center ID | Filter by evacuation center. |
 | `start_date` | Date | No | `YYYY-MM-DD` | Filter beginning. |
 | `end_date` | Date | No | `YYYY-MM-DD` | Filter ending (`>= start_date`). |
 
-#### Response (`200 OK`)
+#### Response (`200 OK` when `format: "pdf"`)
 ```json
 {
   "status": "success",
   "message": "Report generated successfully.",
-  "report_type": "demographics",
+  "report_type": "general",
   "format": "pdf",
-  "file_name": "demographics_20261008_142452_uMHQwzsU.pdf",
-  "download_url": "http://127.0.0.1:9000/api/v1/external/reports/download/demographics_20261008_142452_uMHQwzsU.pdf?expires=1791471293&signature=a762c4...",
-  "expires_at": "2026-10-08T14:54:53+00:00",
+  "file_name": "evatrack_general_20261126_203000_uMHQwzsU.pdf",
+  "download_url": "http://100.73.14.100:9000/api/v1/external/reports/download/evatrack_general_20261126_203000_uMHQwzsU.pdf?expires=1791471293&signature=a762c4...",
+  "attachment_url": "http://100.73.14.100:9000/api/v1/external/reports/download/evatrack_general_20261126_203000_uMHQwzsU.pdf?download=1&expires=1791471293&signature=b941d2...",
+  "expires_at": "2026-11-26T21:00:00+08:00",
   "expires_in_minutes": 30
 }
 ```
 
 ---
 
-### 5.2 Endpoint 2: Download Report (GET)
+### 5.2 Endpoint 2: Preview / Download Generated PDF (GET)
 
-* **URL:** `GET {download_url}`
-* **Headers:** None needed (Authentication is embedded inside the URL query signature).
-* **Response:** Binary file stream (`application/pdf` or `text/csv`).
+* **URL:** `GET {download_url}` (or `GET {attachment_url}` to force file download)
+* **Headers:** None needed (Authentication is embedded inside the URL query signature so browsers and `<iframe>` previews can load it directly).
+* **Response:** `application/pdf` binary stream:
+  * `download_url`: served with `Content-Disposition: inline` so SafeTrack can **preview** it in an `<iframe>` or new tab and **download** from browser controls or `fetch()`.
+  * `attachment_url`: served with `Content-Disposition: attachment` for direct one-click file downloads via `<a href>`.
 
 ---
 

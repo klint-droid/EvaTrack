@@ -150,7 +150,17 @@
                 <td class="meta-value">{{ $meta['event'] }}</td>
                 <td class="meta-label">Date Filter:</td>
                 <td class="meta-value">
-                    @if($meta['start_date'] !== 'N/A' || $meta['end_date'] !== 'N/A')
+                    @if(!empty($meta['range']))
+                        {{ $meta['range'] }}
+                        @if($meta['start_date'] !== 'N/A' && $meta['end_date'] !== 'N/A')
+                            <br>
+                            <span style="font-size: 9px; color: #64748b;">
+                                {{ \Carbon\Carbon::parse($meta['start_date'])->format('M j, Y g:i A') }}
+                                to
+                                {{ $meta['end_date'] === 'Ongoing' ? 'Ongoing' : \Carbon\Carbon::parse($meta['end_date'])->format('M j, Y g:i A') }}
+                            </span>
+                        @endif
+                    @elseif($meta['start_date'] !== 'N/A' || $meta['end_date'] !== 'N/A')
                         {{ $meta['start_date'] }} to {{ $meta['end_date'] }}
                     @else
                         All Dates

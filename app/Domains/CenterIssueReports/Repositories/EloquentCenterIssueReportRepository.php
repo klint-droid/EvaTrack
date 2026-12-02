@@ -168,7 +168,10 @@ class EloquentCenterIssueReportRepository implements CenterIssueReportRepository
         }
 
         if (isset($data['attachment_path']) && $report->attachment_path) {
-            Storage::disk('public')->delete($report->attachment_path);
+            $paths = $report->getStoredAttachmentPaths();
+            if (!empty($paths)) {
+                Storage::disk('public')->delete($paths);
+            }
         }
 
         $report->update($data);
@@ -195,7 +198,10 @@ class EloquentCenterIssueReportRepository implements CenterIssueReportRepository
     public function deleteReport(CenterIssueReport $report): void
     {
         if ($report->attachment_path) {
-            Storage::disk('public')->delete($report->attachment_path);
+            $paths = $report->getStoredAttachmentPaths();
+            if (!empty($paths)) {
+                Storage::disk('public')->delete($paths);
+            }
         }
         $report->delete();
     }

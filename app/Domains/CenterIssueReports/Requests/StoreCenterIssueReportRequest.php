@@ -26,7 +26,19 @@ class StoreCenterIssueReportRequest extends FormRequest
             'title'                => 'required|string|max:150',
             'description'          => 'nullable|string',
             'severity'             => 'required|in:low,medium,high,critical',
-            'attachment'           => 'nullable|file|mimes:jpeg,png,jpg,pdf|max:5120',
+            'attachments'          => 'nullable|array|max:10',
+            'attachments.*'        => 'file|mimes:jpeg,png,jpg,gif,webp,mp4,mov,avi,wmv,webm|max:51200',
+            'attachment'           => 'nullable|file|mimes:jpeg,png,jpg,gif,webp,mp4,mov,avi,wmv,webm|max:51200',
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'attachments.*.mimes' => 'Only images (jpeg, png, jpg, gif, webp) and videos (mp4, mov, avi, wmv, webm) are allowed.',
+            'attachment.mimes'    => 'Only images (jpeg, png, jpg, gif, webp) and videos (mp4, mov, avi, wmv, webm) are allowed.',
+            'attachments.*.max'   => 'Attachment file size must not exceed 50MB.',
+            'attachment.max'      => 'Attachment file size must not exceed 50MB.',
         ];
     }
 }

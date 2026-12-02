@@ -3,6 +3,7 @@
 namespace App\Domains\Analytics\Controllers;
 
 use App\Domains\Analytics\Services\LiveAnalyticsService;
+use App\Domains\Analytics\Support\AnalyticsDateRange;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -31,6 +32,7 @@ class AnalyticsController extends Controller
     )]
     #[OA\Parameter(name: 'event_id', in: 'query', description: 'Filter by event ID or "all"', required: false, schema: new OA\Schema(type: 'string', default: 'all'))]
     #[OA\Parameter(name: 'center_id', in: 'query', description: 'Filter by center ID or "all"', required: false, schema: new OA\Schema(type: 'string', default: 'all'))]
+    #[OA\Parameter(name: 'range', in: 'query', description: 'Time window: 24h, 3d, 7d, or all (Event Full Duration). Takes precedence over start_date/end_date.', required: false, schema: new OA\Schema(type: 'string', enum: ['24h', '3d', '7d', 'all']))]
     #[OA\Parameter(name: 'start_date', in: 'query', description: 'Filter from date', required: false, schema: new OA\Schema(type: 'string', format: 'date'))]
     #[OA\Parameter(name: 'end_date', in: 'query', description: 'Filter to date', required: false, schema: new OA\Schema(type: 'string', format: 'date'))]
     #[OA\Response(response: 200, description: 'Success')]
@@ -51,14 +53,15 @@ class AnalyticsController extends Controller
             }
         }
 
-        $startDate = $request->query('start_date');
-        $endDate = $request->query('end_date');
+        [$startDate, $endDate] = AnalyticsDateRange::fromRequest($request);
 
         $data = $this->analyticsService->getDashboardAnalytics($eventId, $centerId, $startDate, $endDate);
 
         return response()->json([
             'success'  => true,
             'event_id' => $eventId,
+            'range'    => $request->query('range'),
+            'window'   => ['start' => $startDate, 'end' => $endDate],
             'data'     => $data,
         ]);
     }

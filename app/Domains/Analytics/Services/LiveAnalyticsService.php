@@ -16,6 +16,7 @@ use App\Domains\CenterIssueReports\Models\CenterIssueReport;
 use App\Domains\CenterIssueReports\Models\CenterIssueReportStatus;
 use App\Domains\EvacuationEvents\Models\SeverityLevel;
 use App\Domains\CenterIssueReports\Models\CenterIssueCategory;
+use App\Domains\Analytics\Support\AnalyticsDateRange;
 
 class LiveAnalyticsService
 {
@@ -52,6 +53,10 @@ class LiveAnalyticsService
 
     public function getDashboardAnalytics($eventId, $centerId = null, $startDate = null, $endDate = null)
     {
+        // Normalize to full datetime bounds so rolling windows (24h / 3d / 7d)
+        // and legacy date-only filters are both handled precisely.
+        [$startDate, $endDate] = AnalyticsDateRange::normalize($startDate, $endDate);
+
         return [
             'summary'             => $this->getSummaryKPIs($eventId, $centerId, $startDate, $endDate),
             'evacuation_trends'   => $this->getEvacuationTrends($eventId, $centerId, $startDate, $endDate),
@@ -73,7 +78,7 @@ class LiveAnalyticsService
     {
         if ($startDate) {
             $query->where(function ($q) use ($startDate) {
-                $q->whereRaw('DATE(COALESCE(verified_at, updated_at, created_at)) >= ?', [$startDate])
+                $q->whereRaw('COALESCE(verified_at, updated_at, created_at) >= ?', [$startDate])
                   ->orWhere(function ($nq) {
                       $nq->whereNull('verified_at')
                          ->whereNull('updated_at')
@@ -84,7 +89,7 @@ class LiveAnalyticsService
 
         if ($endDate) {
             $query->where(function ($q) use ($endDate) {
-                $q->whereRaw('DATE(COALESCE(verified_at, updated_at, created_at)) <= ?', [$endDate])
+                $q->whereRaw('COALESCE(verified_at, updated_at, created_at) <= ?', [$endDate])
                   ->orWhere(function ($nq) {
                       $nq->whereNull('verified_at')
                          ->whereNull('updated_at')
@@ -146,16 +151,16 @@ class LiveAnalyticsService
 
     /*
     |--------------------------------------------------------------------------
-    | EVACUATION TRENDS (daily intake)
+    | EVACUATION TRENDS (hourly intake)
     |--------------------------------------------------------------------------
     */
 
     protected function getEvacuationTrends($eventId, $centerId = null, $startDate = null, $endDate = null)
     {
-        $dateExpr = 'DATE(COALESCE(verified_at, updated_at, created_at))';
+        $hourBucketExpr = "DATE_FORMAT(COALESCE(verified_at, updated_at, created_at), '%Y-%m-%d %H:00:00')";
 
         $query = EvacuationRecord::select(
-            DB::raw("{$dateExpr} as date"),
+            DB::raw("{$hourBucketExpr} as hour_bucket"),
             DB::raw('COUNT(*) as households'),
             DB::raw('SUM(evacuated_count) as individuals')
         )->whereRaw('COALESCE(verified_at, updated_at, created_at) IS NOT NULL');
@@ -173,17 +178,26 @@ class LiveAnalyticsService
 
         $this->applyEvacuationDateFilter($query, $startDate, $endDate);
 
-        return $query
-            ->groupBy(DB::raw($dateExpr))
-            ->orderBy('date')
-            ->get()
-            ->map(function ($row) {
-                return [
-                    'date'        => $row->date,
-                    'households'  => (int) $row->households,
-                    'individuals' => (int) $row->individuals,
-                ];
-            });
+        $rows = $query
+            ->groupBy(DB::raw($hourBucketExpr))
+            ->orderBy('hour_bucket')
+            ->get();
+
+        $uniqueDays = $rows
+            ->map(fn($row) => substr((string) $row->hour_bucket, 0, 10))
+            ->unique()
+            ->count();
+
+        return $rows->map(function ($row) use ($uniqueDays) {
+            $dt = Carbon::parse($row->hour_bucket);
+            return [
+                'date'        => $uniqueDays > 1 ? $dt->format('M j, g:00 A') : $dt->format('g:00 A'),
+                'full_time'   => $dt->format('M j, Y • g:00 A'),
+                'hour_bucket' => $row->hour_bucket,
+                'households'  => (int) $row->households,
+                'individuals' => (int) $row->individuals,
+            ];
+        });
     }
 
     /*
@@ -594,10 +608,22 @@ class LiveAnalyticsService
         }
 
         if ($startDate) {
-            $query->whereDate('created_at', '>=', $startDate);
+            $query->where('created_at', '>=', $startDate);
         }
         if ($endDate) {
-            $query->whereDate('created_at', '<=', $endDate);
+            $query->where('created_at', '<=', $endDate);
+        }
+
+        // When filtering a specific disaster event across its full duration (no explicit
+        // rolling window), bound requests/issues to that event's declared timeline.
+        if (!$startDate && !$endDate && $eventId !== 'all') {
+            $event = DisasterEvent::find($eventId);
+            if ($event?->started_at) {
+                $query->where('created_at', '>=', $event->started_at);
+            }
+            if ($event?->ended_at) {
+                $query->where('created_at', '<=', $event->ended_at);
+            }
         }
 
         return $query;

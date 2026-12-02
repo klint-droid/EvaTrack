@@ -138,6 +138,7 @@ Route::prefix('evacuation-centers')
         Route::middleware('role:evac_admin')->group(function () {
             Route::post('/', [EvacuationCenterController::class, 'store']);
             Route::put('/{center}', [EvacuationCenterController::class, 'update']);
+            Route::patch('/{center}/status', [EvacuationCenterController::class, 'toggleStatus']);
             Route::delete('/{center}', [EvacuationCenterController::class, 'destroy']);
         });
     });
@@ -167,6 +168,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/centers/{centerId}/units', [AccommodationUnitController::class, 'index']);
     Route::post('/centers/{centerId}/units', [AccommodationUnitController::class, 'store']);
     Route::match(['put', 'patch'], '/centers/{centerId}/units/{unitId}', [AccommodationUnitController::class, 'update']);
+    Route::patch('/centers/{centerId}/units/{unitId}/status', [AccommodationUnitController::class, 'destroy']);
     Route::delete('/centers/{centerId}/units/{unitId}', [AccommodationUnitController::class, 'destroy']);
 });
 
@@ -190,6 +192,7 @@ Route::middleware('auth:sanctum')->group(function () {
 */
 
 Route::middleware('auth:sanctum')->group(function () {
+    Route::get('/resource-request-types', [ResourceRequestController::class, 'types']);
     Route::get('/resource-requests', [ResourceRequestController::class, 'index']);
     Route::post('/resource-requests', [ResourceRequestController::class, 'store']);
     Route::get('/resource-requests/{id}', [ResourceRequestController::class, 'show']);
@@ -274,12 +277,13 @@ Route::middleware('auth:sanctum')->group(function () {
 use App\Http\Controllers\API\External\ExternalReportController;
 
 Route::prefix('v1/external')->group(function () {
-    
-    // 1. Generate Report Endpoint (Protected by API Key + Rate Limiting 30 req/min)
-    Route::post('/reports/generate', [ExternalReportController::class, 'generate'])
-        ->middleware(['external.api.key', 'throttle:30,1']);
+    Route::middleware(['external.api.key', 'throttle:30,1'])->group(function () {
+        // Feature 1 (Raw JSON default) & Feature 2 (Official PDF via format=pdf -> signed download_url)
+        Route::match(['get', 'post'], '/reports', [ExternalReportController::class, 'generate']);
+        Route::match(['get', 'post'], '/reports/generate', [ExternalReportController::class, 'generate']);
+    });
 
-    // 2. Download Endpoint (Protected by Laravel's signed link validator)
+    // Expiring signed PDF preview/download route (no X-API-KEY required so browsers/iframes can load it)
     Route::get('/reports/download/{filename}', [ExternalReportController::class, 'download'])
         ->name('external.reports.download')
         ->middleware('signed');

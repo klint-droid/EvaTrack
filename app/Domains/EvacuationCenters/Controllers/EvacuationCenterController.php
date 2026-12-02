@@ -125,24 +125,64 @@ class EvacuationCenterController extends BaseApiController
         ]);
     }
 
-    #[OA\Delete(
-        path: '/evacuation-centers/{center}',
-        summary: 'Delete evacuation center',
+    #[OA\Patch(
+        path: '/evacuation-centers/{center}/status',
+        summary: 'Enable or disable an evacuation center (cannot disable while active evacuations exist)',
         security: [['bearerAuth' => []]],
         tags: ['Evacuation Centers']
     )]
     #[OA\Parameter(name: 'center', in: 'path', description: 'Center ID', required: true, schema: new OA\Schema(type: 'string'))]
-    #[OA\Response(response: 200, description: 'Deleted successfully')]
+    #[OA\Response(response: 200, description: 'Status updated successfully')]
+    #[OA\Response(response: 422, description: 'Cannot disable center with active evacuations')]
+    public function toggleStatus(\Illuminate\Http\Request $request, EvacuationCenter $center, DeleteEvacuationCenterAction $action)
+    {
+        $this->authorizeRole('evac_admin');
+
+        $requestedStatus = $request->input('status');
+        if ($requestedStatus !== null && !in_array(strtolower((string) $requestedStatus), ['active', 'inactive'], true)) {
+            return response()->json(['message' => 'Invalid status value. Allowed values: active, inactive.'], 422);
+        }
+
+        try {
+            $updated = $action->execute($center, $requestedStatus);
+            $label = $updated->status === 'inactive' ? 'disabled' : 'enabled';
+
+            return response()->json([
+                'message' => "Evacuation center {$label} successfully",
+                'data'    => $updated,
+            ]);
+        } catch (\DomainException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+    }
+
+    #[OA\Delete(
+        path: '/evacuation-centers/{center}',
+        summary: 'Toggle / disable evacuation center status (deletion disabled for logging purposes)',
+        security: [['bearerAuth' => []]],
+        tags: ['Evacuation Centers']
+    )]
+    #[OA\Parameter(name: 'center', in: 'path', description: 'Center ID', required: true, schema: new OA\Schema(type: 'string'))]
+    #[OA\Response(response: 200, description: 'Status updated successfully')]
     #[OA\Response(response: 401, description: 'Unauthenticated')]
     #[OA\Response(response: 403, description: 'Forbidden')]
     #[OA\Response(response: 404, description: 'Center not found')]
+    #[OA\Response(response: 422, description: 'Cannot disable center with active evacuations')]
     public function destroy(EvacuationCenter $center, DeleteEvacuationCenterAction $action)
     {
         $this->authorizeRole('evac_admin');
 
-        $action->execute($center);
+        try {
+            $updated = $action->execute($center);
+            $label = $updated->status === 'inactive' ? 'disabled' : 'enabled';
 
-        return response()->json(['message' => 'Evacuation center deleted successfully']);
+            return response()->json([
+                'message' => "Evacuation center {$label} successfully",
+                'data'    => $updated,
+            ]);
+        } catch (\DomainException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
     }
 
     #[OA\Get(

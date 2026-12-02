@@ -17,35 +17,54 @@ class EloquentEvacuationCenterRepository implements EvacuationCenterRepositoryIn
     {
         HouseholdStatus::ensureSeeded();
 
-        EvacuationCenter::whereNotNull('current_event_id')
+        $clearedCenterIds = EvacuationCenter::whereNotNull('current_event_id')
             ->whereDoesntHave('currentEvent', function ($q) {
                 $q->whereNull('ended_at');
             })
-            ->update(['current_event_id' => null]);
+            ->pluck('evacuation_center_id');
+
+        if ($clearedCenterIds->isNotEmpty()) {
+            EvacuationCenter::whereIn('evacuation_center_id', $clearedCenterIds)
+                ->update(['current_event_id' => null]);
+
+            // Sync stored current_occupancy column for centers whose event just ended
+            foreach ($clearedCenterIds as $cid) {
+                $activeOccupancy = (int) EvacuationRecord::where('center_id', $cid)
+                    ->where('household_status_id', HouseholdStatus::EVACUATED)
+                    ->where(function ($q) {
+                        $q->whereNull('event_id')
+                          ->orWhereHas('event', function ($eq) {
+                              $eq->whereNull('ended_at');
+                          });
+                    })
+                    ->sum('evacuated_count');
+
+                \Illuminate\Support\Facades\DB::connection('mysql_v2')
+                    ->table('evacuation_centers')
+                    ->where('evacuation_center_id', $cid)
+                    ->update(['current_occupancy' => $activeOccupancy]);
+            }
+        }
 
         return EvacuationCenter::selectRaw("
                 evacuation_centers.*,
                 (
                     SELECT COUNT(DISTINCT evacuation_records.household_id)
                     FROM evacuation_records
-                    LEFT JOIN disaster_events ON evacuation_records.event_id = disaster_events.event_id
+                    INNER JOIN disaster_events ON evacuation_records.event_id = disaster_events.event_id
                     WHERE evacuation_records.center_id = evacuation_centers.evacuation_center_id
                       AND evacuation_records.household_status_id = " . HouseholdStatus::EVACUATED . "
-                      AND (
-                          evacuation_records.event_id IS NULL
-                          OR (disaster_events.ended_at IS NULL AND disaster_events.deleted_at IS NULL)
-                      )
+                      AND disaster_events.ended_at IS NULL
+                      AND disaster_events.deleted_at IS NULL
                 ) as household_count,
                 (
                     SELECT COALESCE(SUM(evacuation_records.evacuated_count), 0)
                     FROM evacuation_records
-                    LEFT JOIN disaster_events ON evacuation_records.event_id = disaster_events.event_id
+                    INNER JOIN disaster_events ON evacuation_records.event_id = disaster_events.event_id
                     WHERE evacuation_records.center_id = evacuation_centers.evacuation_center_id
                       AND evacuation_records.household_status_id = " . HouseholdStatus::EVACUATED . "
-                      AND (
-                          evacuation_records.event_id IS NULL
-                          OR (disaster_events.ended_at IS NULL AND disaster_events.deleted_at IS NULL)
-                      )
+                      AND disaster_events.ended_at IS NULL
+                      AND disaster_events.deleted_at IS NULL
                 ) as current_occupancy
             ")
             ->with('currentEvent')

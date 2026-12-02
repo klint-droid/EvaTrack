@@ -17,7 +17,7 @@ class CreateCenterIssueReportAction
         private CenterIssueReportRepositoryInterface $repository
     ) {}
 
-    public function execute(CenterIssueReportDTO $dto, int|string $reporterUserId, int|string|null $enforcedCenterId = null, ?UploadedFile $attachment = null): CenterIssueReport
+    public function execute(CenterIssueReportDTO $dto, int|string $reporterUserId, int|string|null $enforcedCenterId = null, array|UploadedFile|null $attachments = null): CenterIssueReport
     {
         $data = $dto->toArray();
         $data['reported_by'] = $reporterUserId;
@@ -26,8 +26,15 @@ class CreateCenterIssueReportAction
             $data['evacuation_center_id'] = $enforcedCenterId;
         }
 
-        if ($attachment) {
-            $data['attachment_path'] = $attachment->store('center_issues', 'public');
+        if (!empty($attachments)) {
+            $fileList = is_array($attachments) ? $attachments : [$attachments];
+            $storedPaths = [];
+            foreach ($fileList as $file) {
+                if ($file instanceof UploadedFile) {
+                    $storedPaths[] = $file->store('center_issues', 'public');
+                }
+            }
+            $data['attachment_path'] = !empty($storedPaths) ? json_encode($storedPaths) : null;
         } else {
             $data['attachment_path'] = null;
         }

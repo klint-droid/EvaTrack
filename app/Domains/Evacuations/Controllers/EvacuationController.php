@@ -25,19 +25,28 @@ class EvacuationController extends BaseApiController
     protected function resolveUserCenterId(Request $request, bool $required = true): ?string
     {
         $user = Auth::user();
+        $centerId = null;
         if ($user->isEvacPersonnel()) {
             if (!$user->assigned_center_id) {
                 abort(403, 'No center assigned.');
             }
-            return (string) $user->assigned_center_id;
+            $centerId = (string) $user->assigned_center_id;
+        } else {
+            $centerId = $request->input('center_id') ?? $request->query('center_id') ?? $user->assigned_center_id;
+            if (!$centerId && $required) {
+                abort(400, 'center_id is required for admins.');
+            }
+            $centerId = $centerId ? (string) $centerId : null;
         }
 
-        $centerId = $request->input('center_id') ?? $request->query('center_id') ?? $user->assigned_center_id;
-        if (!$centerId && $required) {
-            abort(400, 'center_id is required for admins.');
+        if ($required && $centerId) {
+            $center = \App\Domains\EvacuationCenters\Models\EvacuationCenter::find($centerId);
+            if ($center && strtolower((string) $center->status) === 'inactive') {
+                abort(422, 'This evacuation center is currently disabled and cannot admit new evacuees.');
+            }
         }
 
-        return $centerId ? (string) $centerId : null;
+        return $centerId;
     }
 
     #[OA\Get(

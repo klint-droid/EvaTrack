@@ -23,7 +23,12 @@ class AccommodationUnit extends Model
         'max_capacity',
     ];
 
-    protected $appends = ['current_occupancy'];
+    protected $appends = ['current_occupancy', 'status'];
+
+    public function getStatusAttribute(): string
+    {
+        return $this->deleted_at !== null ? 'inactive' : 'active';
+    }
 
     public function getCurrentOccupancyAttribute()
     {

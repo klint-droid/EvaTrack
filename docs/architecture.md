@@ -126,21 +126,27 @@ flowchart TD
 
 ### 1.2 Simple Mermaid Architecture
 
-One shared database serves three systems. EvaTrack (web only, no mobile app) follows the reference flow: user interfaces → API → database. SafeTrack (web server) and ResQperation (API) keep their own clients and connect to the same database.
+One shared database serves three systems. EvaTrack (web only, no mobile app) follows the reference flow: **Resident's Info** is handled by dedicated actors (**Admin User** and **Personnel User**), each accessing their corresponding interface (**Admin Interface** and **Personnel Interface**), which feed into the **EvaTrack Web App** → **EvaTrack API** → **Shared Database**. SafeTrack (web server) and ResQperation (API) keep their own clients and connect to the same central database. Third-party messaging services (**TextBee SMS Gateway** and **OneSignal Push Service**) integrate directly with the APIs.
 
 ```mermaid
 architecture-beta
-    group evatrack(cloud)[EVATRACK SYSTEM]
+    group evatrack_ui(cloud)[EvaTrack Frontend]
+    group evatrack_be(cloud)[EvaTrack Backend]
     group safetrack(cloud)[SafeTrack]
     group resq(cloud)[ResQperation]
-    group thirdparty(cloud)[Third-Party Services]
 
-    service admin_ui(internet)[Admin Web Interface] in evatrack
-    service staff_ui(internet)[Personnel Web Interface] in evatrack
-    service api(server)[EvaTrack API] in evatrack
+    service resident(internet)[Resident's Info] in evatrack_ui
+    service admin_user(internet)[Admin User] in evatrack_ui
+    service admin_ui(internet)[Admin Interface] in evatrack_ui
 
-    service textbee(internet)[TextBee SMS Gateway] in thirdparty
-    service onesignal(internet)[OneSignal Push Service] in thirdparty
+    service staff_user(internet)[Personnel User] in evatrack_ui
+    service staff_ui(internet)[Personnel Interface] in evatrack_ui
+
+    service web(internet)[EvaTrack Web App] in evatrack_ui
+    service api(server)[EvaTrack API] in evatrack_be
+
+    service textbee(internet)[TextBee SMS Gateway]
+    service onesignal(internet)[OneSignal Push Service]
 
     service safe_client(internet)[SafeTrack Clients] in safetrack
     service safe_api(server)[SafeTrack Web Server] in safetrack
@@ -150,22 +156,43 @@ architecture-beta
 
     service db(database)[Shared Database]
 
-    admin_ui:R --> T:api
-    staff_ui:R --> L:api
+    resident:R --> L:admin_user
+    resident:R --> L:staff_user
+
+    admin_user:R --> L:admin_ui
+    staff_user:R --> L:staff_ui
+
+    admin_ui:R --> L:web
+    staff_ui:R --> L:web
+
+    web:R --> L:api
     api:R <--> L:db
 
-    api:B --> R:textbee
-    api:B --> L:onesignal
-    resq_api:B --> R:onesignal
+    api:T --> B:textbee
+    api:B --> T:onesignal
 
     safe_client:B --> T:safe_api
     safe_api:B <--> T:db
 
     resq_client:L --> R:resq_api
-    resq_api:L <--> R:db
+    db:B <--> T:resq_api
+    resq_api:L --> R:onesignal
 ```
 
-How to read it (same flow as the reference picture): the **Admin** (Super Admin, Evacuation Admin) and **Personnel** (Evacuation Personnel) use their web interfaces → both go to the **EvaTrack API** → the API reads and writes the **Shared Database**. **SafeTrack** (above) and **ResQperation** (right) each connect their server to the same database. The EvaTrack API also calls two third-party services: **TextBee** (SMS to residents' phones) and **OneSignal** (push notifications). The **ResQperation API** also sends its push notifications through OneSignal.
+**How to read the architecture:**
+- **EvaTrack Frontend (Left):**
+  - **Resident's Info:** Displaced residents present their household intake information or SafeTrack digital QR code.
+  - **Users & Interfaces:**
+    - **Admin User** (Super Admin / Camp Commander) operates the **Admin Interface** for camp configuration, room setup, logistics triage, and reports.
+    - **Personnel User** (Intake Desk Staff / Volunteer) operates the **Personnel Interface** for rapid walk-in scanning, room/bed assignment, and dynamic headcount check-in.
+  - **EvaTrack Web App:** Both role-tailored interfaces run within the consolidated React 18 single-page web application (web only, no mobile app required).
+- **EvaTrack Backend:** The **EvaTrack Web App** communicates over HTTPS/JSON with the **EvaTrack API** (Laravel 12 REST API), which executes business logic and reads/writes to the central **Shared Database**.
+- **Third-Party Services (Center-Left):**
+  - **TextBee SMS Gateway:** Positioned above the EvaTrack API (`api:T --> B:textbee`) to send cellular SMS broadcast alerts directly to displaced residents' phones without needing internet connectivity.
+  - **OneSignal Push Service:** Positioned below the EvaTrack API (`api:B --> T:onesignal`) and connected directly from both the **EvaTrack API** and the **ResQperation API** (`resq_api:L --> R:onesignal`) for real-time web and device push notifications.
+- **SafeTrack Partner System (Top):** **SafeTrack Clients** communicate with the **SafeTrack Web Server**, which connects directly down into the **Shared Database** for household master demographics and resident verification.
+- **ResQperation Partner System (Bottom-Right):** **ResQperation Clients** communicate with the **ResQperation API**, which connects up to the **Shared Database** for disaster incident sync and aid requests, and sends emergency alerts through **OneSignal**.
+- **Central Shared Database (Center):** MySQL 8.0 `shared_db` serves as the central data backbone uniting all three partner systems with zero overlapping arrows or crossed routes.
 
 ---
 

@@ -13,7 +13,7 @@ interface AccommodationUnitRepositoryInterface
     public function getAllTypes(): Collection;
     public function createUnit(string $centerId, array $data): AccommodationUnit;
     public function updateUnit(int $unitId, string $centerId, array $data): AccommodationUnit;
-    public function deleteUnit(int $unitId, string $centerId): void;
+    public function deleteUnit(int $unitId, string $centerId): AccommodationUnit;
     
     public function getAllocationsByUnit(int $unitId): Collection;
     public function assignHousehold(int $unitId, int $evacuationId, string $assignedByUserId): UnitAllocation;

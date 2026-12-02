@@ -10,6 +10,7 @@ class EvacuationFilterDTO
         public readonly ?int $householdStatusId = null,
         public readonly ?string $centerId = null,
         public readonly ?string $eventId = null,
+        public readonly bool $includeEnded = false,
     ) {}
 
     public static function fromRequest(Request $request, ?string $assignedCenterId = null): self
@@ -21,6 +22,7 @@ class EvacuationFilterDTO
             householdStatusId: $request->query('household_status_id') ? (int) $request->query('household_status_id') : null,
             centerId:          $centerId,
             eventId:           $request->query('event_id') ? (string) $request->query('event_id') : null,
+            includeEnded:      $request->boolean('include_ended'),
         );
     }
 }

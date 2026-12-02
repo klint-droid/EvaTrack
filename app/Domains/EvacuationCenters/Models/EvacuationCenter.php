@@ -31,8 +31,10 @@ class EvacuationCenter extends Model
         'latitude',
         'longitude',
         'capacity',
+        'status',
         'current_event_id',
         'created_at',
+        'updated_at',
         'deleted_at',
     ];
 
@@ -40,6 +42,7 @@ class EvacuationCenter extends Model
         'latitude'   => 'decimal:7',
         'longitude'  => 'decimal:7',
         'created_at' => 'datetime',
+        'updated_at' => 'datetime',
         'deleted_at' => 'datetime',
     ];
 

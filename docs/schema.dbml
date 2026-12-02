@@ -1,0 +1,1695 @@
+// Use DBML to define your database structure
+// Docs: https://dbml.dbdiagram.io/docs
+// Database: KLINT Unified Database (EvaTrack, ResQ / ResQperation, BIDRCS / SafeTrack)
+// Reference: c:\CAPSTONE\EvaTrack\docs\corrected_full_schema.sql
+
+// ============================================================================
+// TABLE GROUPS (Subsystem Clusters for visual organization in dbdiagram.io)
+// ============================================================================
+TableGroup EvaTrack_Shelter_Accommodation {
+  evacuation_centers
+  accommodation_units
+  accommodation_types
+  unit_allocations
+}
+
+TableGroup EvaTrack_Intake_Admissions {
+  evacuation_records
+  evacuated_members
+}
+
+TableGroup EvaTrack_Users_And_Assignments {
+  users
+  roles
+  center_personnel_assignments
+}
+
+TableGroup EvaTrack_Logistics_And_Issues {
+  resource_requests
+  resource_request_status
+  center_issue_reports
+  center_issue_categories
+  center_issue_report_statuses
+}
+
+TableGroup EvaTrack_Broadcasts_Notifications {
+  notifications
+  notification_recipients
+  notification_logs
+  notification_channels
+  notification_statuses
+  recurrence_types
+  device_tokens
+}
+
+TableGroup EvaTrack_Analytics_Reporting {
+  analytics
+  analytics_job_logs
+  analytics_job_status
+}
+
+TableGroup SafeTrack_Census_Demographics {
+  households
+  household_members
+  addresses
+  barangays
+  puroks
+  sitios
+  cities
+  provinces
+  regions
+  zipcodes
+  barangay_boundaries
+  purok_boundaries
+  genders
+  relationships
+  civil_statuses
+  education_levels
+  occupations
+  vulnerable_groups
+  member_vulnerable_groups
+  household_trusted_pins
+  trusted_households
+}
+
+TableGroup ResQ_Disaster_Tracking {
+  disaster_events
+  disaster_types
+  disaster_event_types
+  severity_levels
+  disaster_type_severity_levels
+  affected_areas
+  household_disasters
+  member_disaster_statuses
+  household_status_logs
+  member_status_logs
+  household_statuses
+  member_statuses
+  disaster_broadcasts
+}
+
+TableGroup ResQperation_Field_Responders {
+  rescue_teams
+  responders
+  responder_assignments
+  responder_check_ins
+  responder_location_logs
+  responder_field_reports
+  responder_field_report_details
+  responder_field_report_members
+  dispatch_trips
+  trip_points
+  dispatch_statuses
+  cached_routes
+  route_coordinates
+  responder_routes
+  rescue_priority_settings
+  rescue_criteria_snapshots
+  rescue_criteria_line_snapshots
+  rescue_criteria_contact_baselines
+}
+
+// ============================================================================
+// 1. EVATRACK SUBSYSTEM TABLES
+// ============================================================================
+Table evacuation_centers {
+  evacuation_center_id varchar [pk]
+  current_event_id varchar [ref: > disaster_events.event_id]
+  name varchar
+  center_type varchar
+  latitude decimal
+  longitude decimal
+  capacity int
+  status varchar
+  current_occupancy int
+  contact_person varchar
+  contact_number varchar
+  created_at datetime
+  deleted_at datetime
+  osm_address varchar
+  notes text
+  updated_at datetime
+}
+
+Table accommodation_units {
+  unit_id int [pk, increment]
+  center_id varchar [ref: > evacuation_centers.evacuation_center_id]
+  name varchar
+  type_id int [ref: > accommodation_types.type_id]
+  max_capacity int
+  created_at datetime
+  deleted_at datetime
+}
+
+Table accommodation_types {
+  type_id int [pk, increment]
+  type_key varchar [unique]
+  type_label varchar
+}
+
+Table unit_allocations {
+  allocation_id int [pk, increment]
+  evacuation_id int [ref: > evacuation_records.evacuation_id]
+  unit_id int [ref: > accommodation_units.unit_id]
+  assigned_by varchar [ref: > users.user_id]
+  selected_by_resident boolean
+  created_at datetime
+}
+
+Table evacuation_records {
+  evacuation_id int [pk, increment]
+  event_id varchar [ref: > disaster_events.event_id]
+  household_id varchar [ref: > households.household_id]
+  center_id varchar [ref: > evacuation_centers.evacuation_center_id]
+  household_status_id int [ref: > household_statuses.status_id]
+  evacuated_count int
+  method enum('qr','manual')
+  verified_by varchar [ref: > users.user_id]
+  verified_at datetime
+  created_at datetime
+  updated_at datetime
+}
+
+Table evacuated_members {
+  evacuated_member_id int [pk, increment]
+  evacuation_id int [ref: > evacuation_records.evacuation_id]
+  member_id varchar [ref: > household_members.member_id]
+  verified_at datetime
+}
+
+Table users {
+  user_id varchar [pk]
+  first_name varchar
+  last_name varchar
+  username varchar
+  email varchar
+  email_verified_at timestamp
+  password varchar
+  role_id int [ref: > roles.role_id]
+  contact_number varchar
+  assigned_center_id varchar [ref: > evacuation_centers.evacuation_center_id]
+  household_id varchar [ref: > households.household_id]
+  member_id varchar [unique, ref: > household_members.member_id]
+  is_active boolean
+  must_change_password boolean
+  temp_password varchar
+  remember_token varchar
+  updated_at timestamp
+  created_at datetime
+  deleted_at datetime
+  profile_photo varchar
+  security_question_1 varchar
+  security_answer_1 varchar
+  security_question_2 varchar
+  security_answer_2 varchar
+  password_changed_at timestamp
+}
+
+Table roles {
+  role_id int [pk]
+  role_key varchar [unique]
+  role_name varchar
+  name varchar
+  base_role_key varchar
+  web_modules json
+  can_manage_personnel boolean
+  can_approve_requests boolean
+}
+
+Table center_personnel_assignments {
+  assignment_id bigint [pk, increment]
+  user_id varchar [ref: > users.user_id]
+  evacuation_center_id varchar [ref: > evacuation_centers.evacuation_center_id]
+  assigned_by varchar [ref: > users.user_id]
+  event_id varchar [ref: > disaster_events.event_id]
+  role_at_center varchar
+  status enum('active','completed','transferred')
+  assigned_at timestamp
+  relieved_at timestamp
+  remarks text
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table resource_requests {
+  request_id varchar [pk]
+  request_source varchar
+  source_reference varchar
+  request_category varchar
+  evacuation_center_id varchar [ref: > evacuation_centers.evacuation_center_id]
+  requested_by varchar [ref: > users.user_id]
+  handled_by varchar [ref: > users.user_id]
+  resource_type varchar
+  item_name varchar
+  quantity int
+  unit varchar
+  description text
+  status_id int [ref: > resource_request_status.status_id]
+  validation_status varchar
+  validation_notes text
+  validated_by_user_id varchar [ref: > users.user_id]
+  validated_at datetime
+  released_for_tracking_at datetime
+  tracking_reference varchar
+  created_at datetime
+  updated_at datetime
+}
+
+Table resource_request_status {
+  status_id int [pk]
+  status_key varchar [unique]
+  status_label varchar
+}
+
+Table center_issue_reports {
+  report_id varchar [pk]
+  evacuation_center_id varchar [ref: > evacuation_centers.evacuation_center_id]
+  reported_by varchar [ref: > users.user_id]
+  handled_by varchar [ref: > users.user_id]
+  category_id int [ref: > center_issue_categories.category_id]
+  title varchar
+  description text
+  severity_id int [ref: > severity_levels.severity_id]
+  status_id int [ref: > center_issue_report_statuses.status_id]
+  created_at datetime
+  updated_at datetime
+  attachment_path text
+}
+
+Table center_issue_categories {
+  category_id int [pk]
+  category_key varchar [unique]
+  category_label varchar
+}
+
+Table center_issue_report_statuses {
+  status_id int [pk]
+  status_key varchar [unique]
+  status_label varchar
+}
+
+Table notifications {
+  notif_id int [pk, increment]
+  message text
+  sent_by varchar [ref: > users.user_id]
+  evacuation_event_id varchar [ref: > disaster_events.event_id]
+  evacuation_center_id varchar [ref: > evacuation_centers.evacuation_center_id]
+  scheduled_at datetime
+  is_recurring boolean
+  recurrence_type_id int [ref: > recurrence_types.type_id]
+  recurrence_end_at datetime
+  last_sent_at datetime
+  created_at datetime
+  channel varchar
+  status varchar
+  target_filter varchar
+  source_key varchar [unique]
+  onesignal_id varchar
+  onesignal_ids_json json
+  feed_payload_json json
+  advisory_source varchar
+  advisory_fingerprint varchar [unique]
+  advisory_title varchar
+  advisory_source_url text
+}
+
+Table notification_recipients {
+  id int [pk, increment]
+  notification_id int [ref: > notifications.notif_id]
+  household_id varchar [ref: > households.household_id]
+  read_at datetime
+  acknowledged_at datetime
+}
+
+Table notification_logs {
+  log_id int [pk, increment]
+  notification_id int [ref: > notifications.notif_id]
+  household_id varchar [ref: > households.household_id]
+  channel_id int [ref: > notification_channels.channel_id]
+  status_id int [ref: > notification_statuses.status_id]
+  sent_at datetime
+  retry_count int
+  external_message_id varchar
+}
+
+Table notification_channels {
+  channel_id int [pk]
+  channel_key varchar [unique]
+  channel_label varchar
+}
+
+Table notification_statuses {
+  status_id int [pk]
+  status_key varchar [unique]
+  status_label varchar
+}
+
+Table recurrence_types {
+  type_id int [pk, increment]
+  type_key varchar [unique]
+  type_label varchar
+}
+
+Table device_tokens {
+  id bigint [pk, increment]
+  device_uuid varchar
+  household_id varchar [ref: > households.household_id]
+  member_id varchar [ref: > household_members.member_id]
+  device_name varchar
+  platform varchar
+  app_role varchar
+  push_provider varchar
+  player_id varchar
+  expo_push_token varchar
+  battery_level int
+  signal_strength int
+  location_permission_status varchar
+  notification_permission_status varchar
+  last_latitude decimal
+  last_longitude decimal
+  last_location_label varchar
+  last_location_accuracy_m decimal
+  last_location_at datetime
+  last_seen_at datetime
+  is_active boolean
+  logged_at datetime
+  created_at timestamp
+  updated_at timestamp
+  user_id varchar [ref: > users.user_id]
+  team_id int [ref: > rescue_teams.team_id]
+  last_sync_at timestamp
+  selection_token_id bigint [ref: > personal_access_tokens.id]
+  owner_selected_at timestamp
+  push_token varchar
+  one_signal_user_id varchar
+  responder_id int [ref: > responders.responder_id]
+}
+
+Table analytics {
+  analytic_id varchar [pk]
+  evacuation_event_id varchar [ref: > disaster_events.event_id]
+  evacuation_center_id varchar [ref: > evacuation_centers.evacuation_center_id]
+  barangay_id int [ref: > barangays.barangay_id]
+  purok_sitio varchar
+  record_period date
+  total_households int
+  snapshot_type varchar
+  total_population int
+  total_males int
+  total_females int
+  total_pwd int
+  total_seniors int
+  total_children int
+  total_adults int
+  total_pregnant int
+  total_evacuees int
+  children_count int
+  adult_count int
+  elderly_count int
+  pwd_count int
+  pregnant_count int
+  male_count int
+  female_count int
+  recorded_at datetime
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table analytics_job_logs {
+  job_id int [pk, increment]
+  status_id int [ref: > analytics_job_status.status_id]
+  started_at datetime
+  finished_at datetime
+  message text
+}
+
+Table analytics_job_status {
+  status_id int [pk]
+  status_key varchar [unique]
+  status_label varchar
+}
+
+// ============================================================================
+// 2. SAFETRACK MASTER CENSUS & DEMOGRAPHICS TABLES
+// ============================================================================
+Table households {
+  household_id varchar [pk]
+  household_code varchar [unique]
+  household_number varchar
+  household_name varchar
+  email varchar
+  member_count int
+  created_by varchar [ref: > users.user_id]
+  address_id int [ref: > addresses.address_id]
+  contact_number varchar
+  emergency_contact varchar
+  created_at timestamp
+  updated_at timestamp
+  deleted_at timestamp
+  login_user_id varchar [ref: > users.user_id]
+}
+
+Table household_members {
+  member_id varchar [pk]
+  household_id varchar [ref: > households.household_id]
+  first_name varchar
+  middle_name varchar
+  last_name varchar
+  birth_date date
+  gender_id int [ref: > genders.gender_id]
+  relationship_id int [ref: > relationships.relationship_id]
+  is_household_head boolean
+  can_report_for_household boolean
+  contact_number varchar
+  civil_status_id int [ref: > civil_statuses.status_id]
+  occupation int [ref: > occupations.occuaption_id]
+  education_level_id int [ref: > education_levels.education_level_id]
+  is_graduate boolean
+  deleted_at timestamp
+  is_pwd boolean
+  is_senior boolean
+  is_pregnant boolean
+  created_at timestamp
+  updated_at timestamp
+  name varchar
+  sex varchar
+  gender varchar
+  relation varchar
+  civil_status varchar
+  religion varchar
+  education_level varchar
+  special_needs varchar
+  legacy_member_id varchar
+}
+
+Table addresses {
+  address_id int [pk, increment]
+  street_address int
+  street varchar
+  barangay_id int [ref: > barangays.barangay_id]
+  barangay_name varchar
+  sitio_id int [ref: > sitios.sitio_id]
+  purok_sitio varchar
+  house_number varchar
+  purok_id int [ref: > puroks.purok_id]
+  zipcode_id int [ref: > zipcodes.zipcode_id]
+  zip_code varchar
+  full_address varchar
+  created_at timestamp
+  updated_at timestamp
+  deleted_at timestamp
+  is_apartment boolean
+  building_name varchar
+  floor_number varchar
+  unit_number varchar
+  room_number varchar
+  landmark varchar
+}
+
+Table barangays {
+  barangay_id int [pk]
+  barangay_code varchar [unique]
+  barangay_name varchar
+  city_id int [ref: > cities.city_id]
+}
+
+Table puroks {
+  purok_id int [pk]
+  purok_name varchar
+  sitio_id int [ref: > sitios.sitio_id]
+}
+
+Table sitios {
+  sitio_id int [pk]
+  sitio_name varchar
+  barangay_id int [ref: > barangays.barangay_id]
+}
+
+Table cities {
+  city_id int [pk]
+  city_code varchar [unique]
+  city_name varchar
+  province_id int [ref: > provinces.province_id]
+}
+
+Table provinces {
+  province_id int [pk]
+  province_code varchar [unique]
+  province_name varchar
+  region_id int [ref: > regions.region_id]
+}
+
+Table regions {
+  region_id int [pk]
+  region_code varchar [unique]
+  region_name varchar
+}
+
+Table zipcodes {
+  zipcode_id int [pk]
+  zipcode varchar
+  city_id int [ref: > cities.city_id]
+}
+
+Table barangay_boundaries {
+  psgc_code varchar [pk]
+  barangay_id int [ref: > barangays.barangay_id]
+  barangay_code varchar
+  barangay_name varchar
+  city_name varchar
+  geometry_json longtext
+  source_url varchar
+  source_note varchar
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table purok_boundaries {
+  purok_id int [pk, ref: > puroks.purok_id]
+  geometry_json longtext
+  source text
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table genders {
+  gender_id int [pk, increment]
+  gender_key varchar [unique]
+  gender_label varchar
+}
+
+Table relationships {
+  relationship_id int [pk, increment]
+  relationship_key varchar [unique]
+  relationship_label varchar
+  is_head boolean
+  is_immediate_family boolean
+  can_report_for_household boolean
+  sort_order int
+  is_active boolean
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table civil_statuses {
+  status_id int [pk, increment]
+  status_key varchar [unique]
+  status_label varchar
+}
+
+Table education_levels {
+  education_level_id int [pk]
+  education_level_key varchar [unique]
+  education_level_label varchar
+}
+
+Table occupations {
+  occuaption_id int [pk]
+  occupation_id int
+  occupation_name varchar
+}
+
+Table vulnerable_groups {
+  vulnerable_group_id int [pk, increment]
+  vulnerable_group_key varchar [unique]
+  vulnerable_group_label varchar
+}
+
+Table member_vulnerable_groups {
+  id int [pk, increment]
+  member_id varchar [ref: > household_members.member_id]
+  vulnerable_group_id int [ref: > vulnerable_groups.vulnerable_group_id]
+}
+
+Table household_trusted_pins {
+  household_id varchar [pk, ref: > households.household_id]
+  pin_hash varchar
+  updated_by_user_id varchar
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table trusted_households {
+  connection_id varchar [pk]
+  requesting_household_id varchar [ref: > households.household_id]
+  trusted_household_id varchar [ref: > households.household_id]
+  reason text
+  validation_status varchar
+  member_relationships json
+  created_by_user_id varchar
+  validated_by_user_id varchar
+  validated_at datetime
+  created_at datetime
+  updated_at datetime
+}
+
+// ============================================================================
+// 3. RESQ DISASTER CALAMITY & STATUS TRACKING TABLES
+// ============================================================================
+Table disaster_events {
+  event_id varchar [pk]
+  name varchar
+  type_id int [ref: > disaster_types.type_id]
+  severity_level_id int [ref: > severity_levels.severity_id]
+  started_at datetime
+  ended_at datetime
+  created_at timestamp
+  updated_at timestamp
+  deleted_at timestamp
+  rescue_priority_version bigint
+}
+
+Table disaster_types {
+  type_id int [pk]
+  type_code varchar [unique]
+  type_name varchar
+  is_active boolean
+  created_at timestamp
+  updated_at timestamp
+  deleted_at timestamp
+}
+
+Table disaster_event_types {
+  event_type_id int [pk, increment]
+  event_id varchar [ref: > disaster_events.event_id]
+  type_id int [ref: > disaster_types.type_id]
+}
+
+Table severity_levels {
+  severity_id int [pk]
+  severity_key varchar [unique]
+  severity_label varchar
+  severity_desc varchar
+}
+
+Table disaster_type_severity_levels {
+  type_id int [pk, ref: > disaster_types.type_id]
+  severity_id int [pk, ref: > severity_levels.severity_id]
+}
+
+Table affected_areas {
+  affected_area_id int [pk, increment]
+  disaster_id varchar [ref: > disaster_events.event_id]
+  confirmed_by_admin_id varchar
+  severity_id int [ref: > severity_levels.severity_id]
+  purok_id int [ref: > puroks.purok_id]
+  sitio_id int [ref: > sitios.sitio_id]
+  barangay_id int [ref: > barangays.barangay_id]
+  confirmed_by_hq boolean
+  confirmed_at datetime
+}
+
+Table household_disasters {
+  household_disaster_id int [pk, increment]
+  household_id varchar [ref: > households.household_id]
+  disaster_id varchar [ref: > disaster_events.event_id]
+  initial_status_id int [ref: > household_statuses.status_id]
+  current_status_id int [ref: > household_statuses.status_id]
+  last_status_source varchar
+  last_status_notes text
+  last_reported_by_user_id varchar
+  last_responder_id int
+  last_device_token_id bigint
+  last_latitude decimal
+  last_longitude decimal
+  last_battery_level int
+  last_reported_at datetime
+  priority_level varchar
+  needs_dispatch boolean
+  updated_at datetime
+  created_at datetime
+}
+
+Table member_disaster_statuses {
+  member_status_id bigint [pk, increment]
+  disaster_id varchar [ref: > disaster_events.event_id]
+  household_id varchar [ref: > households.household_id]
+  member_id varchar [ref: > household_members.member_id]
+  status_id int [ref: > member_statuses.status_id]
+  previous_status_id int [ref: > member_statuses.status_id]
+  report_source enum('self','household_head','proxy_member','responder','hq','sms','system')
+  reported_by_user_id varchar
+  reported_by_member_id varchar
+  responder_id int
+  device_token_id bigint
+  latitude decimal
+  longitude decimal
+  location_label varchar
+  location_accuracy_m decimal
+  battery_level int
+  signal_strength int
+  evacuation_center_id varchar
+  needs_rescue boolean
+  severity_rank int
+  priority_level enum('low','medium','high','critical')
+  notes text
+  is_verified boolean
+  verified_by_user_id varchar
+  verified_at datetime
+  reported_at datetime
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table household_status_logs {
+  status_log_id int [pk, increment]
+  disaster_id varchar [ref: > disaster_events.event_id]
+  household_id varchar [ref: > households.household_id]
+  status_id int [ref: > household_statuses.status_id]
+  source varchar
+  submitted_by_user_id varchar
+  responder_id int
+  device_token_id bigint
+  latitude decimal
+  longitude decimal
+  location_label varchar
+  location_accuracy_m decimal
+  battery_level int
+  signal_strength int
+  notes text
+  submitted_at datetime
+  reviewed_by_user_id varchar
+  reviewed_at datetime
+  created_at datetime
+  updated_at datetime
+}
+
+Table member_status_logs {
+  member_status_log_id bigint [pk, increment]
+  disaster_id varchar [ref: > disaster_events.event_id]
+  household_id varchar [ref: > households.household_id]
+  member_id varchar [ref: > household_members.member_id]
+  from_status_id int [ref: > member_statuses.status_id]
+  to_status_id int [ref: > member_statuses.status_id]
+  report_source varchar
+  reported_by_user_id varchar [ref: > users.user_id]
+  reported_by_member_id varchar [ref: > household_members.member_id]
+  responder_id int [ref: > responders.responder_id]
+  device_token_id bigint [ref: > device_tokens.id]
+  latitude decimal
+  longitude decimal
+  location_label varchar
+  location_accuracy_m decimal
+  battery_level int
+  signal_strength int
+  notes text
+  reported_at datetime
+  logged_at timestamp
+}
+
+Table household_statuses {
+  status_id int [pk]
+  status_key varchar [unique]
+  status_label varchar
+  severity_rank int
+  requires_rescue boolean
+  color_hex varchar
+  sort_order int
+  is_active boolean
+  safety_basis varchar
+}
+
+Table member_statuses {
+  status_id int [pk, increment]
+  status_key varchar [unique]
+  status_label varchar
+  description varchar
+  severity_rank int
+  requires_rescue boolean
+  is_terminal boolean
+  color_hex varchar
+  sort_order int
+  is_active boolean
+  created_at timestamp
+  updated_at timestamp
+  counts_as_death boolean
+  counts_as_injury boolean
+}
+
+Table disaster_broadcasts {
+  broadcast_id int [pk, increment]
+  broadcast_title varchar
+  disaster_id varchar [ref: > disaster_events.event_id]
+  sent_by_admin_id varchar
+  severity_id int [ref: > severity_levels.severity_id]
+  scope_type varchar
+  target_purok_id int
+  target_area_id int
+  message text
+  allowed_statuses varchar
+  channel varchar
+  status varchar
+  notification_id int [ref: > notifications.notif_id]
+  weather_log_id int [ref: > weather_logs.weather_log_id]
+  sent_at datetime
+  created_at datetime
+  updated_at datetime
+  target_area_label varchar
+  direct_impact_puroks_json json
+  allowed_statuses_json json
+  recipient_count int
+  push_status varchar
+  sms_status varchar
+  status_options_json text
+  push_provider_ids_json json
+  push_errors_json json
+  push_accepted_count int
+  onesignal_id varchar
+}
+
+// ============================================================================
+// 4. RESQPERATION FIELD RESCUE & DISPATCH TABLES
+// ============================================================================
+Table rescue_teams {
+  team_id int [pk]
+  team_code varchar [unique]
+  team_name varchar
+  team_type varchar
+  assigned_purok_id int [ref: > puroks.purok_id]
+  leader_responder_id int [ref: > responders.responder_id]
+  duty_status varchar
+  created_at datetime
+  updated_at datetime
+  base_name varchar
+  base_latitude decimal
+  base_longitude decimal
+}
+
+Table responders {
+  responder_id int [pk]
+  user_id varchar [ref: > users.user_id]
+  responder_code varchar [unique]
+  created_by_admin_id varchar
+  team_id int [ref: > rescue_teams.team_id]
+  username varchar
+  password_hash varchar
+  full_name varchar
+  title varchar
+  contact_number varchar
+  emergency_contact_name varchar
+  emergency_contact_number varchar
+  date_of_birth date
+  gender varchar
+  blood_type varchar
+  address text
+  skills text
+  training_notes text
+  certification_reference varchar
+  equipment_notes text
+  is_validated boolean
+  is_deployed boolean
+  duty_status varchar
+  last_active_at datetime
+  created_at datetime
+  updated_at datetime
+  deleted_at datetime
+}
+
+Table responder_assignments {
+  assignment_id int [pk]
+  assignment_code varchar [unique]
+  responder_id int [ref: > responders.responder_id]
+  team_id int [ref: > rescue_teams.team_id]
+  disaster_id varchar [ref: > disaster_events.event_id]
+  affected_area_id int [ref: > affected_areas.affected_area_id]
+  household_id varchar [ref: > households.household_id]
+  status_log_id int
+  assigned_area varchar
+  route_notes text
+  priority_level varchar
+  dispatch_notes text
+  created_by_admin_id varchar
+  status varchar [ref: > dispatch_statuses.status_key]
+  assigned_at datetime
+  accepted_at datetime
+  en_route_at datetime
+  arrived_at datetime
+  completed_at datetime
+  outcome_notes text
+  updated_at datetime
+  responder_count int
+  dispatch_type varchar
+}
+
+Table responder_check_ins {
+  check_in_id int [pk, increment]
+  responder_id int [ref: > responders.responder_id]
+  disaster_id varchar [ref: > disaster_events.event_id]
+  team_id int [ref: > rescue_teams.team_id]
+  affected_area_id int [ref: > affected_areas.affected_area_id]
+  household_id varchar [ref: > households.household_id]
+  member_id varchar [ref: > household_members.member_id]
+  latitude decimal
+  longitude decimal
+  check_in_method varchar
+  status_id int
+  notes text
+  checked_in_at datetime
+  checked_out_at datetime
+  verified_by varchar
+}
+
+Table responder_location_logs {
+  log_id int [pk, increment]
+  responder_id int [ref: > responders.responder_id]
+  latitude decimal
+  longitude decimal
+  battery_level int
+  signal_strength int
+  logged_at datetime
+}
+
+Table responder_field_reports {
+  report_id int [pk, increment]
+  responder_id int [ref: > responders.responder_id]
+  disaster_id varchar [ref: > disaster_events.event_id]
+  household_id varchar [ref: > households.household_id]
+  latitude decimal
+  longitude decimal
+  notes text
+  created_at datetime
+  assignment_id int [ref: > responder_assignments.assignment_id]
+  submitted_by_user_id varchar
+  status_log_id int [ref: > household_status_logs.status_log_id]
+  incident_type varchar
+  incident_type_other varchar
+  property_damage varchar [ref: > property_damage_levels.damage_key]
+  death_count int
+  injured_count int
+  idempotency_key varchar [unique]
+  payload_hash varchar
+  submitted_at timestamp
+}
+
+Table responder_field_report_details {
+  detail_id int [pk, increment]
+  report_id int [ref: > responder_field_reports.report_id]
+  category_id int [ref: > field_report_categories.category_id]
+  value int
+  notes text
+}
+
+Table responder_field_report_members {
+  detail_id bigint [pk, increment]
+  report_id int [ref: > responder_field_reports.report_id]
+  household_id varchar [ref: > households.household_id]
+  disaster_id varchar [ref: > disaster_events.event_id]
+  member_id varchar [ref: > household_members.member_id]
+  status_id int [ref: > member_statuses.status_id]
+  status_key varchar
+  assessed_at timestamp
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table dispatch_trips {
+  id bigint [pk, increment]
+  dispatch_id int [ref: > responder_assignments.assignment_id]
+  team_id int [ref: > rescue_teams.team_id]
+  device_id bigint [ref: > device_tokens.id]
+  profile enum('auto','pedestrian')
+  started_at datetime
+  ended_at datetime
+  distance_m int
+  planned_distance_m int
+  moving_s int
+  stopped_s int
+  avg_speed_ms decimal
+  status enum('recording','completed','abandoned')
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table trip_points {
+  id bigint [pk, increment]
+  trip_id bigint [ref: > dispatch_trips.id]
+  lat decimal
+  lng decimal
+  accuracy decimal
+  speed decimal
+  heading decimal
+  recorded_at datetime
+}
+
+Table dispatch_statuses {
+  status_key varchar [pk]
+  label varchar
+  is_open boolean
+  allow_create boolean
+  allow_mobile boolean
+  dashboard_group varchar
+  is_alias boolean
+  is_active boolean
+  sort_order int
+  status_code varchar [unique]
+}
+
+Table cached_routes {
+  id bigint [pk, increment]
+  team_id int [ref: > rescue_teams.team_id]
+  household_id varchar [ref: > households.household_id]
+  evac_center_id varchar [ref: > evacuation_centers.evacuation_center_id]
+  target_key varchar
+  profile enum('auto','pedestrian')
+  polyline6 longtext
+  steps json
+  distance_m int
+  duration_s int
+  status enum('ready','failed')
+  failure_reason varchar
+  computed_at timestamp
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table route_coordinates {
+  coordinate_id int [pk, increment]
+  route_id int [ref: > responder_routes.route_id]
+  latitude decimal
+  longitude decimal
+  sequence_order int
+  recorded_at datetime
+  accuracy_m decimal
+}
+
+Table responder_routes {
+  route_id int [pk, increment]
+  assignment_id int [ref: > responder_assignments.assignment_id]
+  route_name varchar
+  route_status varchar
+  start_latitude decimal
+  start_longitude decimal
+  end_latitude decimal
+  end_longitude decimal
+  estimated_distance_km decimal
+  estimated_duration_min int
+  route_polyline mediumtext
+  created_at datetime
+  updated_at datetime
+  responder_id int [ref: > responders.responder_id]
+  household_id varchar [ref: > households.household_id]
+  navigation_steps json
+}
+
+Table rescue_priority_settings {
+  version bigint [pk, increment]
+  impact_weight int
+  vulnerability_weight int
+  unreported_weight int
+  no_contact_weight int
+  updated_by_user_id varchar [ref: > users.user_id]
+  created_at timestamp
+  updated_at timestamp
+  change_reason varchar
+  high_percent decimal
+  medium_percent decimal
+  deploy_first_percent decimal
+}
+
+Table rescue_criteria_snapshots {
+  id bigint [pk, increment]
+  event_id varchar [ref: > disaster_events.event_id]
+  observed_at timestamp
+  impact decimal
+  special_needs decimal
+  unreported decimal
+  no_contact decimal
+  purok_count int
+  rescue_priority_version bigint [ref: > rescue_priority_settings.version]
+  definition_version int
+}
+
+Table rescue_criteria_line_snapshots {
+  id bigint [pk, increment]
+  event_id varchar [ref: > disaster_events.event_id]
+  bucket_hour int
+  observed_at timestamp
+  impact_open int
+  household_total int
+  special_open int
+  vulnerable_total int
+  unreported_open int
+  member_total int
+  no_contact_open int
+  no_contact_total int
+  created_at timestamp
+  updated_at timestamp
+  rescue_priority_version bigint [ref: > rescue_priority_settings.version]
+}
+
+Table rescue_criteria_contact_baselines {
+  event_id varchar [pk, ref: > disaster_events.event_id]
+  household_id varchar [pk, ref: > households.household_id]
+  no_contact boolean
+  captured_at timestamp
+}
+
+// ============================================================================
+// 5. SYSTEM UTILITIES, LOGS, JOBS & ARCHIVE TABLES
+// ============================================================================
+Table _archive_orphan_household_disasters {
+  household_disaster_id int [pk]
+  household_id varchar
+  disaster_id varchar
+  initial_status_id int
+  current_status_id int
+  last_status_source varchar
+  last_status_notes text
+  last_reported_by_user_id varchar
+  last_responder_id int
+  last_device_token_id bigint
+  last_latitude decimal
+  last_longitude decimal
+  last_battery_level int
+  last_reported_at datetime
+  priority_level varchar
+  needs_dispatch boolean
+  updated_at datetime
+  created_at datetime
+}
+
+Table _archive_orphan_household_status_logs {
+  status_log_id int [pk]
+  disaster_id varchar
+  household_id varchar
+  status_id int
+  source varchar
+  submitted_by_user_id varchar
+  responder_id int
+  device_token_id bigint
+  latitude decimal
+  longitude decimal
+  location_label varchar
+  location_accuracy_m decimal
+  battery_level int
+  signal_strength int
+  notes text
+  submitted_at datetime
+  reviewed_by_user_id varchar
+  reviewed_at datetime
+  created_at datetime
+  updated_at datetime
+}
+
+Table audit_logs {
+  audit_log_id int [pk, increment]
+  user_id varchar [ref: > users.user_id]
+  role_key varchar
+  module varchar
+  action varchar
+  reference_table varchar
+  reference_id varchar
+  old_values json
+  new_values json
+  ip_address varchar
+  user_agent varchar
+  created_at datetime
+}
+
+Table cache {
+  key varchar [pk]
+  value mediumtext
+  expiration bigint
+}
+
+Table cache_locks {
+  key varchar [pk]
+  owner varchar
+  expiration bigint
+}
+
+Table csv_uploads {
+  id bigint [pk, increment]
+  data_source_id bigint [ref: > data_sources.id]
+  file_name varchar
+  total_records int
+  successful_records int
+  failed_records int
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table data_sources {
+  id bigint [pk, increment]
+  type varchar
+  uploaded_by varchar [ref: > users.user_id]
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table device_tracking_logs {
+  tracking_id int [pk, increment]
+  device_token_id bigint [ref: > device_tokens.id]
+  household_id varchar [ref: > households.household_id]
+  member_id varchar [ref: > household_members.member_id]
+  latitude decimal
+  longitude decimal
+  location_label varchar
+  accuracy_m decimal
+  location_source varchar
+  is_allowed_location boolean
+  battery_level int
+  signal_strength int
+  logged_at datetime
+}
+
+Table event_center_history {
+  id bigint [pk, increment]
+  event_id varchar [ref: > disaster_events.event_id]
+  evacuation_center_id varchar [ref: > evacuation_centers.evacuation_center_id]
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table external_report_requests {
+  id varchar [pk]
+  source_system varchar
+  reference varchar
+  event_id varchar [ref: > disaster_events.event_id]
+  sections json
+  format varchar
+  purpose text
+  status varchar
+  decision_note text
+  decided_by varchar
+  decided_at timestamp
+  approved_summary json
+  file json
+  created_at timestamp
+  updated_at timestamp
+  api_version varchar
+  sitio_id varchar
+}
+
+Table failed_jobs {
+  id bigint [pk, increment]
+  uuid varchar [unique]
+  connection text
+  queue text
+  payload longtext
+  exception longtext
+  failed_at timestamp
+}
+
+Table field_report_categories {
+  category_id int [pk]
+  category_key varchar [unique]
+  category_label varchar
+}
+
+Table geotagged_locations {
+  location_id int [pk, increment]
+  household_id varchar [ref: > households.household_id]
+  latitude decimal
+  longitude decimal
+  location_label varchar
+  accuracy_m decimal
+  geotag_source varchar
+  is_verified boolean
+  verified_by_user_id varchar [ref: > users.user_id]
+  verified_at datetime
+  created_at datetime
+  updated_at datetime
+}
+
+Table household_geographic_classifications {
+  household_id varchar [pk, ref: > households.household_id]
+  status varchar
+  latitude decimal
+  longitude decimal
+  sitio_id int [ref: > sitios.sitio_id]
+  purok_id int [ref: > puroks.purok_id]
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table household_mobile_notifications {
+  notification_id bigint [pk, increment]
+  household_id varchar [ref: > households.household_id]
+  type varchar
+  title varchar
+  message text
+  connection_id varchar
+  read_at timestamp
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table hq_field_reports {
+  hq_report_id int [pk, increment]
+  disaster_id varchar [ref: > disaster_events.event_id]
+  household_id varchar [ref: > households.household_id]
+  source varchar
+  linked_report_id int [ref: > responder_field_reports.report_id]
+  created_at datetime
+}
+
+Table import_logs {
+  id bigint [pk, increment]
+  data_source_id bigint [ref: > data_sources.id]
+  row_num int
+  row_number int
+  status varchar
+  error_message text
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table incident_archives {
+  archive_id int [pk, increment]
+  archive_type varchar
+  disaster_id varchar [ref: > disaster_events.event_id]
+  reference_table varchar
+  reference_id varchar
+  archived_by_admin_id varchar [ref: > users.user_id]
+  archive_note text
+  archived_at datetime
+  created_at datetime
+}
+
+Table inquiries {
+  id int [pk, increment]
+  full_name varchar
+  organization varchar
+  email varchar
+  message varchar
+  created_at timestamp
+}
+
+Table job_batches {
+  id varchar [pk]
+  name varchar
+  total_jobs int
+  pending_jobs int
+  failed_jobs int
+  failed_job_ids longtext
+  options mediumtext
+  cancelled_at int
+  created_at int
+  finished_at int
+}
+
+Table jobs {
+  id bigint [pk, increment]
+  queue varchar
+  payload longtext
+  attempts int
+  reserved_at int
+  available_at int
+  created_at int
+}
+
+Table landing_inquiries {
+  inquiry_id bigint [pk, increment]
+  name varchar
+  organization varchar
+  email varchar
+  message text
+  status varchar
+  source_page varchar
+  ip_address varchar
+  user_agent varchar
+  responded_at timestamp
+  handled_by_user_id varchar [ref: > users.user_id]
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table map_tile_metadata {
+  tile_id int [pk, increment]
+  zoom_level int
+  tile_x int
+  tile_y int
+  tile_url varchar
+  cached_at datetime
+  expires_at datetime
+}
+
+Table mapping_hazard_layers {
+  id bigint [pk, increment]
+  barangay_id int [ref: > barangays.barangay_id]
+  name varchar
+  source varchar
+  source_url varchar
+  assessed_at date
+  geojson json
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table migrations {
+  id int [pk, increment]
+  migration varchar
+  batch int
+}
+
+Table offline_packs {
+  version varchar [pk]
+  bbox json
+  style_url varchar
+  size_bytes bigint
+  checksum varchar
+  is_active boolean
+  created_at timestamp
+  updated_at timestamp
+  pack_format varchar
+}
+
+Table operational_sequences {
+  sequence_key varchar [pk]
+  next_value bigint
+  sequence_prefix varchar
+}
+
+Table password_reset_requests {
+  request_id varchar [pk]
+  user_id varchar [ref: > users.user_id]
+  login_value varchar
+  verification_method enum('previous_password','security_questions','sms_otp')
+  token_hash varchar [unique]
+  failed_attempts int
+  expires_at timestamp
+  verified_at timestamp
+  consumed_at timestamp
+  requested_ip varchar
+  user_agent text
+  created_at timestamp
+  updated_at timestamp
+  otp_subject_key varchar [unique]
+  household_id varchar [ref: > households.household_id]
+  code_hash varchar
+  sent_at timestamp
+}
+
+Table password_reset_tokens {
+  email varchar [pk]
+  token varchar
+  created_at timestamp
+}
+
+Table personal_access_tokens {
+  id bigint [pk, increment]
+  tokenable_id varchar
+  tokenable_type varchar
+  name text
+  token varchar [unique]
+  abilities text
+  last_used_at timestamp
+  expires_at timestamp
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table property_damage_levels {
+  damage_key varchar [pk]
+  label varchar
+  sort_order int
+  is_active boolean
+}
+
+Table realtime_outbox {
+  id bigint [pk, increment]
+  topics text
+  available_at int
+  claim_token varchar
+  claimed_until int
+  attempts int
+  created_at timestamp
+  delivered_at timestamp
+}
+
+Table remembered_devices {
+  remembered_device_id varchar [pk]
+  user_id varchar [ref: > users.user_id]
+  token_hash varchar [unique]
+  device_name varchar
+  platform varchar
+  ip_address varchar
+  user_agent text
+  last_used_at timestamp
+  expires_at timestamp
+  revoked_at timestamp
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table report_idempotency {
+  scope varchar [pk]
+  request_hash varchar
+  response_status int
+  response_body longtext
+  content_type varchar
+  created_at timestamp
+  expires_at timestamp
+}
+
+Table request_validations {
+  validation_id int [pk, increment]
+  request_id varchar [ref: > resource_requests.request_id]
+  validation_status varchar
+  validator_user_id varchar [ref: > users.user_id]
+  validation_notes text
+  missing_information text
+  duplicate_request_id varchar
+  validated_at datetime
+  created_at datetime
+  updated_at datetime
+}
+
+Table responder_communication_logs {
+  communication_id int [pk, increment]
+  responder_id int [ref: > responders.responder_id]
+  team_id int [ref: > rescue_teams.team_id]
+  team_name varchar
+  disaster_id varchar [ref: > disaster_events.event_id]
+  message text
+  timestamp datetime
+}
+
+Table resq_orphan_references {
+  id bigint [pk, increment]
+  source_table varchar
+  source_key varchar
+  source_column varchar
+  original_value varchar
+  parent_table varchar
+  preserved_at timestamp
+}
+
+Table sessions {
+  id varchar [pk]
+  user_id varchar
+  ip_address varchar
+  user_agent text
+  payload longtext
+  last_activity int
+}
+
+Table situation_report_submissions {
+  id bigint [pk, increment]
+  sit_rep_id int [ref: > situation_reports.sit_rep_id]
+  submitted_at timestamp
+  delivered_by varchar
+  received_by varchar
+  recorded_by varchar
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table situation_reports {
+  sit_rep_id int [pk, increment]
+  report_number varchar [unique]
+  disaster_id varchar [ref: > disaster_events.event_id]
+  created_by_admin_id varchar
+  household_id varchar [ref: > households.household_id]
+  summary text
+  report_status varchar
+  reviewed_by_user_id varchar
+  reviewed_at datetime
+  escalated_to varchar
+  is_archived boolean
+  generated_at datetime
+  archived_at datetime
+  updated_at datetime
+  schema_version varchar
+  sitrep_type varchar
+  approved_by varchar
+  operator_inputs json
+}
+
+Table status_reminders {
+  reminder_id bigint [pk, increment]
+  event_id varchar [ref: > disaster_events.event_id]
+  household_id varchar [ref: > households.household_id]
+  member_id varchar [ref: > household_members.member_id]
+  attempt int
+  status varchar
+  scheduled_at timestamp
+  sent_at timestamp
+  stopped_at timestamp
+  member_delivery varchar
+  household_delivery varchar
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table sync_events {
+  id bigint [pk, increment]
+  client_event_id varchar [unique]
+  device_id bigint [ref: > device_tokens.id]
+  type varchar
+  status enum('received','processed','failed')
+  error_message varchar
+  received_at timestamp
+  result_json json
+}
+
+Table user_notifications {
+  id bigint [pk, increment]
+  user_id varchar [ref: > users.user_id]
+  type varchar
+  title varchar
+  message text
+  data json
+  read_at timestamp
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table weather_logs {
+  weather_log_id int [pk, increment]
+  disaster_id varchar [ref: > disaster_events.event_id]
+  source_name varchar
+  source_url varchar
+  condition_name varchar
+  temperature decimal
+  rainfall_mm decimal
+  wind_speed decimal
+  wind_direction varchar
+  humidity int
+  advisory_title varchar
+  advisory_text text
+  raw_payload json
+  observed_at datetime
+  created_at datetime
+  updated_at datetime
+}
+
+Table web_push_deliveries {
+  id bigint [pk, increment]
+  subscription_id bigint [ref: > web_push_subscriptions.id]
+  notice_hash varchar
+  created_at timestamp
+}
+
+Table web_push_subscriptions {
+  id bigint [pk, increment]
+  user_id varchar [ref: > users.user_id]
+  token_id bigint [ref: > personal_access_tokens.id]
+  endpoint_hash varchar [unique]
+  subscription text
+  expires_at timestamp
+  created_at timestamp
+  updated_at timestamp
+  push_after timestamp
+}

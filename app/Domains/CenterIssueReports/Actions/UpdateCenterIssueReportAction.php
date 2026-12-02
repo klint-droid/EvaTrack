@@ -15,7 +15,7 @@ class UpdateCenterIssueReportAction
         private CenterIssueReportRepositoryInterface $repository
     ) {}
 
-    public function execute(string $id, CenterIssueReportDTO $dto, User $user, int|string|null $enforcedCenterId = null, ?UploadedFile $attachment = null): CenterIssueReport
+    public function execute(string $id, CenterIssueReportDTO $dto, User $user, int|string|null $enforcedCenterId = null, array|UploadedFile|null $attachments = null): CenterIssueReport
     {
         $report = $this->repository->getReportById($id, $enforcedCenterId);
 
@@ -34,8 +34,17 @@ class UpdateCenterIssueReportAction
         }
 
         $data = $dto->toArray();
-        if ($attachment) {
-            $data['attachment_path'] = $attachment->store('center_issues', 'public');
+        if (!empty($attachments)) {
+            $fileList = is_array($attachments) ? $attachments : [$attachments];
+            $storedPaths = [];
+            foreach ($fileList as $file) {
+                if ($file instanceof UploadedFile) {
+                    $storedPaths[] = $file->store('center_issues', 'public');
+                }
+            }
+            if (!empty($storedPaths)) {
+                $data['attachment_path'] = json_encode($storedPaths);
+            }
         }
 
         return $this->repository->updateReport($report, $data);

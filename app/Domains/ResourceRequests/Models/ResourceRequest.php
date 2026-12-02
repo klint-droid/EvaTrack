@@ -20,7 +20,9 @@ class ResourceRequest extends Model
         'evacuation_center_id',
         'requested_by',
         'handled_by',
+        'resource_type_id',
         'resource_type',
+        'category',
         'quantity',
         'description',
         'status_id',
@@ -65,5 +67,10 @@ class ResourceRequest extends Model
     public function status()
     {
         return $this->belongsTo(ResourceRequestStatus::class, 'status_id', 'status_id');
+    }
+
+    public function type()
+    {
+        return $this->belongsTo(ResourceRequestType::class, 'resource_type_id', 'type_id');
     }
 }

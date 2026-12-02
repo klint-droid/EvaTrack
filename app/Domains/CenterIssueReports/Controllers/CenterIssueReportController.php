@@ -86,9 +86,9 @@ class CenterIssueReportController extends BaseApiController
         // Super admin/evac admin can specify evacuation_center_id, handled by DTO mapping
 
         $dto = CenterIssueReportDTO::fromRequest($request);
-        $attachment = $request->file('attachment');
+        $attachments = $request->file('attachments') ?: ($request->hasFile('attachment') ? [$request->file('attachment')] : null);
 
-        $report = $action->execute($dto, $user->user_id, $enforcedCenterId, $attachment);
+        $report = $action->execute($dto, $user->user_id, $enforcedCenterId, $attachments);
 
         return response()->json([
             'message' => 'Center issue report submitted successfully.',
@@ -158,10 +158,10 @@ class CenterIssueReportController extends BaseApiController
         $enforcedCenterId = $user->isEvacPersonnel() ? $user->assigned_center_id : null;
 
         $dto = CenterIssueReportDTO::fromRequest($request);
-        $attachment = $request->file('attachment');
+        $attachments = $request->file('attachments') ?: ($request->hasFile('attachment') ? [$request->file('attachment')] : null);
 
         try {
-            $report = $action->execute($id, $dto, $user, $enforcedCenterId, $attachment);
+            $report = $action->execute($id, $dto, $user, $enforcedCenterId, $attachments);
 
             return response()->json([
                 'message' => 'Center issue report updated successfully.',
@@ -256,9 +256,9 @@ class CenterIssueReportController extends BaseApiController
         $data['reported_by_user'] = $report->reporter ?? null;
         $data['handled_by_user'] = $report->handler ?? null;
         
-        $data['attachment_url'] = !empty($report->attachment_path) 
-            ? url(Storage::url($report->attachment_path)) 
-            : null;
+        $data['attachment_url'] = $report->attachment_url;
+        $data['attachment_urls'] = $report->attachment_urls ?? [];
+        $data['attachments'] = $report->attachments ?? [];
 
         return $data;
     }

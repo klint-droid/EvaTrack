@@ -2,98 +2,197 @@
 
 namespace App\Http\Controllers\API\External;
 
+use App\Domains\Analytics\Controllers\AnalyticsExportController;
+use App\Domains\Analytics\Services\LiveAnalyticsService;
+use App\Domains\Analytics\Support\AnalyticsDateRange;
+use App\Domains\EvacuationEvents\Models\DisasterEvent;
 use App\Http\Controllers\Controller;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ExternalReportController extends Controller
 {
+    public function __construct(
+        private LiveAnalyticsService $analyticsService,
+        private AnalyticsExportController $exportController
+    ) {}
+
     /**
+     * GET  /api/v1/external/reports
      * POST /api/v1/external/reports/generate
-     * Generates report, stores it, and returns an expiring download link.
+     *
+     * Supports two delivery modes:
+     * - format=json (default): Returns raw structured analytics JSON directly in the HTTP response body.
+     * - format=pdf: Renders the official EvaTrack PDF report with live data, persists it to REPORT_DISK,
+     *               and returns JSON containing an expiring signed `download_url` (inline preview/download)
+     *               and `attachment_url` (forced file download).
      */
-    public function generate(Request $request): JsonResponse
+    public function generate(Request $request): Response
     {
-        // 1. Validate the payload
+        $request->attributes->set('is_external_api', true);
+
         $validated = $request->validate([
-            'report_type' => 'required|string|in:demographics,dromic,utilization,vulnerable,general',
+            'report_type' => 'nullable|string|in:demographics,dromic,utilization,vulnerable,resources,issues,daily-intake,general,all',
+            'format'      => 'nullable|string|in:json,pdf',
+            'event_id'    => 'nullable|string',
+            'center_id'   => 'nullable|string',
+            'range'       => 'nullable|string|in:24h,3d,7d,all',
             'start_date'  => 'nullable|date',
             'end_date'    => 'nullable|date|after_or_equal:start_date',
-            'format'      => 'nullable|string|in:pdf,csv',
         ]);
 
-        $format = $validated['format'] ?? 'pdf';
-        $reportType = $validated['report_type'];
-        $timestamp = now()->format('Ymd_His');
-        $randomHash = Str::random(8);
-        $fileName = "{$reportType}_{$timestamp}_{$randomHash}.{$format}";
-        $storagePath = "reports/{$fileName}";
+        $reportType    = strtolower($validated['report_type'] ?? 'general');
+        $format        = strtolower($validated['format'] ?? 'json');
+        $eventId       = $validated['event_id'] ?? 'all';
+        $centerId      = ($validated['center_id'] ?? 'all') !== 'all' ? $validated['center_id'] : null;
+        $range         = $validated['range'] ?? null;
+        $selectedEvent = $eventId !== 'all' ? DisasterEvent::find($eventId) : null;
+        [$startDate, $endDate] = AnalyticsDateRange::resolve(
+            $range,
+            $validated['start_date'] ?? null,
+            $validated['end_date'] ?? null,
+            $selectedEvent
+        );
 
-        // 2. Generate file binary content
         if ($format === 'pdf') {
-            $viewData = [
-                'title'        => ucfirst($reportType) . ' Report',
-                'meta'         => [
-                    'event'        => 'External Request',
-                    'center'       => 'All Centers',
-                    'start_date'   => $validated['start_date'] ?? 'N/A',
-                    'end_date'     => $validated['end_date'] ?? 'N/A',
-                    'generated_at' => now()->format('Y-m-d H:i:s'),
-                    'generated_by' => 'External System API',
-                ],
-                // Pass existing EvaTrack sample or queried data
-                'totalHouseholds'  => 0,
-                'totalIndividuals' => 0,
-                'male'             => 0,
-                'female'           => 0,
-                'children'         => 0,
-                'youth'            => 0,
-                'adults'           => 0,
-                'elderly'          => 0,
-                'vulnCounts'       => [],
-            ];
-
-            // Render existing Blade view from resources/views/exports/
-            $pdf = Pdf::loadView('exports.demographic', $viewData)
-                      ->setPaper('a4', 'landscape');
-            $fileContent = $pdf->output();
-        } else {
-            // Render CSV content
-            $fileContent = $this->generateCsvContent($reportType, $validated);
+            return $this->generatePdfLink($request, $reportType, $eventId, $centerId, $startDate, $endDate);
         }
 
-        // 3. Save to active storage disk (currently 'local', later 's3')
-        $disk = env('REPORT_DISK', 'local');
-        Storage::disk($disk)->put($storagePath, $fileContent);
+        // Ensure downstream AnalyticsExportController returns structured JSON
+        $request->merge(['format' => 'json']);
 
-        // 4. Generate Expiring Download URL (Valid for 30 minutes)
+        return match ($reportType) {
+            'dromic'       => $this->exportController->dromicMasterList($request),
+            'demographics' => $this->exportController->demographicSummary($request),
+            'utilization'  => $this->exportController->centerUtilization($request),
+            'vulnerable'   => $this->exportController->vulnerableGroups($request),
+            'resources'    => $this->exportController->resourceRequests($request),
+            'issues'       => $this->exportController->centerIssues($request),
+            'daily-intake' => $this->exportController->dailyIntake($request),
+            default        => response()->json([
+                'status'      => 'success',
+                'report_type' => 'general',
+                'format'      => 'json',
+                'meta'        => [
+                    'event_id'     => $eventId,
+                    'center_id'    => $centerId ?? 'all',
+                    'range'        => AnalyticsDateRange::label($range, $selectedEvent),
+                    'start_date'   => $startDate ?? 'N/A',
+                    'end_date'     => $endDate ?? 'N/A',
+                    'generated_at' => now()->toIso8601String(),
+                    'generated_by' => 'External System API',
+                ],
+                'data' => $this->analyticsService->getDashboardAnalytics(
+                    $eventId,
+                    $centerId,
+                    $startDate,
+                    $endDate
+                ),
+            ], 200),
+        };
+    }
+
+    /**
+     * Generates the official EvaTrack PDF binary, saves it to the active report disk,
+     * and returns a 30-minute expiring signed URL for preview and download.
+     */
+    private function generatePdfLink(
+        Request $request,
+        string $reportType,
+        string $eventId,
+        ?string $centerId,
+        ?string $startDate,
+        ?string $endDate
+    ): JsonResponse {
+        $request->merge(['format' => 'pdf']);
+
+        if (in_array($reportType, ['general', 'all'], true)) {
+            $analytics = $this->analyticsService->getDashboardAnalytics(
+                $eventId,
+                $centerId,
+                $startDate,
+                $endDate
+            );
+
+            $meta = $this->exportController->getFilterMeta($request);
+            if (!empty($meta['generated_at'])) {
+                try {
+                    $meta['generated_at'] = Carbon::parse($meta['generated_at'])->format('Y-m-d H:i:s');
+                } catch (\Throwable) {
+                    // Keep original string
+                }
+            }
+
+            $pdfBinary = Pdf::loadView('exports.general', [
+                'title'     => 'General Evacuation & Analytics Summary Report',
+                'meta'      => $meta,
+                'analytics' => $analytics,
+            ])
+                ->setPaper('a4', 'landscape')
+                ->setOption('isRemoteEnabled', true)
+                ->output();
+        } else {
+            $pdfResponse = match ($reportType) {
+                'dromic'       => $this->exportController->dromicMasterList($request),
+                'demographics' => $this->exportController->demographicSummary($request),
+                'utilization'  => $this->exportController->centerUtilization($request),
+                'vulnerable'   => $this->exportController->vulnerableGroups($request),
+                'resources'    => $this->exportController->resourceRequests($request),
+                'issues'       => $this->exportController->centerIssues($request),
+                'daily-intake' => $this->exportController->dailyIntake($request),
+            };
+
+            $pdfBinary = $pdfResponse->getContent();
+        }
+
+        $safePrefix  = $reportType === 'all' ? 'general' : $reportType;
+        $timestamp   = now()->format('Ymd_His');
+        $randomHash  = Str::random(8);
+        $fileName    = "evatrack_{$safePrefix}_{$timestamp}_{$randomHash}.pdf";
+        $storagePath = "reports/{$fileName}";
+
+        $disk = env('REPORT_DISK', 'local');
+        Storage::disk($disk)->put($storagePath, $pdfBinary);
+
         $expiresAt = now()->addMinutes(30);
 
         if ($disk === 's3') {
-            // Pre-signed URL directly to AWS S3 bucket
-            $downloadUrl = Storage::disk('s3')->temporaryUrl($storagePath, $expiresAt);
+            $downloadUrl = Storage::disk('s3')->temporaryUrl($storagePath, $expiresAt, [
+                'ResponseContentType'        => 'application/pdf',
+                'ResponseContentDisposition' => "inline; filename=\"{$fileName}\"",
+            ]);
+            $attachmentUrl = Storage::disk('s3')->temporaryUrl($storagePath, $expiresAt, [
+                'ResponseContentType'        => 'application/pdf',
+                'ResponseContentDisposition' => "attachment; filename=\"{$fileName}\"",
+            ]);
         } else {
-            // Laravel native cryptographic signed route for local storage
             $downloadUrl = URL::temporarySignedRoute(
                 'external.reports.download',
                 $expiresAt,
                 ['filename' => $fileName]
             );
+            $attachmentUrl = URL::temporarySignedRoute(
+                'external.reports.download',
+                $expiresAt,
+                ['filename' => $fileName, 'download' => 1]
+            );
         }
 
-        // 5. Send JSON response back to the calling system
         return response()->json([
             'status'             => 'success',
             'message'            => 'Report generated successfully.',
-            'report_type'        => $reportType,
-            'format'             => $format,
+            'report_type'        => $safePrefix,
+            'format'             => 'pdf',
             'file_name'          => $fileName,
             'download_url'       => $downloadUrl,
+            'attachment_url'     => $attachmentUrl,
             'expires_at'         => $expiresAt->toIso8601String(),
             'expires_in_minutes' => 30,
         ], 200);
@@ -101,37 +200,27 @@ class ExternalReportController extends Controller
 
     /**
      * GET /api/v1/external/reports/download/{filename}
-     * Downloads the file from local storage using a signed link.
+     * Serves the generated PDF from local storage using a Laravel signed URL.
+     * Defaults to `inline` so external systems can preview in an iframe/new tab
+     * and download via browser controls; pass `?download=1` (signed via `attachment_url`)
+     * to force an attachment download.
      */
     public function download(Request $request, string $filename): StreamedResponse
     {
-        $disk = env('REPORT_DISK', 'local');
-        $filePath = "reports/{$filename}";
+        $safeName = basename($filename);
+        $disk     = env('REPORT_DISK', 'local');
+        $filePath = "reports/{$safeName}";
 
         if (!Storage::disk($disk)->exists($filePath)) {
             abort(404, 'The requested report file does not exist or has expired.');
         }
 
-        return Storage::disk($disk)->download($filePath);
-    }
+        $disposition = $request->boolean('download') ? 'attachment' : 'inline';
 
-    /**
-     * CSV generator helper
-     */
-    private function generateCsvContent(string $reportType, array $filters): string
-    {
-        $handle = fopen('php://temp', 'r+');
-        // UTF-8 BOM for Excel
-        fprintf($handle, chr(0xEF) . chr(0xBB) . chr(0xBF));
-        fputcsv($handle, ['Report Type', ucfirst($reportType)]);
-        fputcsv($handle, ['Date Range', ($filters['start_date'] ?? 'All') . ' to ' . ($filters['end_date'] ?? 'All')]);
-        fputcsv($handle, ['Generated At', now()->toDateTimeString()]);
-        fputcsv($handle, []);
-        fputcsv($handle, ['Record ID', 'Description', 'Timestamp']);
-        fputcsv($handle, [1, 'Sample Record', now()->toDateTimeString()]);
-        rewind($handle);
-        $csv = stream_get_contents($handle);
-        fclose($handle);
-        return $csv;
+        return Storage::disk($disk)->response($filePath, $safeName, [
+            'Content-Type'        => 'application/pdf',
+            'Content-Disposition' => "{$disposition}; filename=\"{$safeName}\"",
+            'Cache-Control'       => 'private, max-age=1800',
+        ]);
     }
 }

@@ -98,165 +98,78 @@ flowchart LR
 
 ---
 
-## 3. Level 1: Data Flow Diagram (All Subsystems)
+## 3. Level 1: Data Flow Diagram (All Subsystems & External Integrations)
 
-The Level 1 DFD decomposes EvaTrack into **nine functional sub-processes**, displaying data flows between system operators, external partner platforms, data stores, and recipient gateways.
+This diagram adheres to the standard Data Flow Diagram (DFD) visual paradigm demonstrated in the system specification:
+- 🟦 **External Entities & External Systems (Blue Rectangles):** `Resident / Evacuee`, `Camp Staff & Evacuation Admin`, `SafeTrack Master System`, `ResQperation Logistics System`, and `TextBee & OneSignal Gateways`.
+- 🟠 **Processes (Orange Circles):** Centered along the vertical operational pipeline.
+- 🟨 **Data Stores (Orange Rectangles):** Core data repositories for census, shelter rooms, incidents/requests, and notification logs.
+
+![EvaTrack Data Flow Diagram](data_flow_diagram.svg)
 
 ```mermaid
 flowchart TB
 
-    %% ══════════════════════════════════════════════════════════════════════════
-    %% EXTERNAL ENTITIES
-    %% ══════════════════════════════════════════════════════════════════════════
-    subgraph ACTORS["👥 System Operators & External Systems"]
-        SA["👤 Super Admin (IT / System Admin)"]
-        EA["👤 Evacuation Admin (Barangay Camp Commander)"]
-        EP["👤 Evacuation Personnel (Barangay Desk Staff)"]
-        ST["📋 SafeTrack Platform"]
-        RQ["🚑 ResQperation Platform"]
-        TB["📡 TextBee SMS Gateway"]
-        OS["🔔 OneSignal Gateway"]
-        HH["📱 Households / Residents"]
-    end
+    %% ── External Entities (Blue Rectangles, like Customer & Credit Card Company) ──
+    RES["Resident / Evacuee\n(Displaced Household)"]:::extNode
+    STAFF["Camp Staff & Evacuation Admin\n(Barangay Desk Staff & Commander)"]:::extNode
+    ST["SafeTrack Master System\n(Demographics & Census Master)"]:::extNode
+    RQ["ResQperation Logistics\n(Response Dispatch & Supply Fulfillment)"]:::extNode
+    GW["TextBee & OneSignal Gateways\n(SMS Carrier & Push Services)"]:::extNode
 
-    %% ══════════════════════════════════════════════════════════════════════════
-    %% DATA STORES
-    %% ══════════════════════════════════════════════════════════════════════════
-    subgraph STORES["💽 System Data Stores (mysql_v2 / shared_db)"]
-        D1[("D1: Users, Roles & Station Assignments\n(users, roles, center_personnel_assignments, user_notifications)")]
-        D2[("D2: Evacuation Centers & Occupancy\n(evacuation_centers, center_occupancies)")]
-        D3[("D3: Accommodation Units\n(accommodation_units, unit_allocations)")]
-        D4[("D4: Disaster Events\n(disaster_events, disaster_types, severities)")]
-        D5[("D5: Households & Demographics\n(households, household_members, addresses)")]
-        D6[("D6: Evacuation Records\n(evacuation_records, evacuated_members)")]
-        D7[("D7: Center Issue Reports\n(center_issue_reports, categories, statuses)")]
-        D8[("D8: Resource Requests\n(resource_requests, request_statuses)")]
-        D9[("D9: Notifications & Logs\n(notifications, notification_logs, device_tokens)")]
-        D10[("D10: Analytics Snapshots\n(analytics, analytics_job_logs)")]
-    end
+    %% ── Core Processes (Orange/Amber Circles down vertical spine) ──
+    P1(("Verify Demographics\n& Intake")):::procNode
+    P2(("Admit Household\n& Allocate Room")):::procNode
+    P3(("Triage Incidents\n& Route Supplies")):::procNode
+    P4(("Dispatch Multi-Channel\nAlerts")):::procNode
+    P5(("Aggregate Humanitarian\nAnalytics")):::procNode
 
-    %% ══════════════════════════════════════════════════════════════════════════
-    %% PROCESSES
-    %% ══════════════════════════════════════════════════════════════════════════
+    %% ── Data Stores (Warm Orange Rectangles, like Shopping Cart, Accounting, Inventory) ──
+    D_CENSUS["Households & Demographics Store\n(households, members, addresses)"]:::storeNode
+    D_SHELTER["Shelter Occupancy & Room Allocations\n(evacuation_centers, units, allocations)"]:::storeNode
+    D_OPS["Incidents & Supply Requests Store\n(issue_reports, resource_requests)"]:::storeNode
+    D_NOTIF["Notification Logs & Device Tokens\n(notifications, recipients, tokens)"]:::storeNode
 
-    subgraph P_ADMIN["🔐 Subsystem 1: Administration & Setup"]
-        P1(["1.0\nUser Provisioning,\nStation Assignment\n& Security Auth"])
-        P2(["2.0\nCenter & Room\nConfiguration"])
-        P3(["3.0\nDisaster Event &\nSeverity Activation"])
-    end
+    %% ── Flow 1: Demographic Ingestion & Verification ──
+    RES -->|"1. Present SafeTrack QR / ID"| P1
+    P1 -->|"2. Query Household ID"| ST
+    ST -->|"3. Return family roster & flags"| P1
+    P1 -->|"4. Cache census records"| D_CENSUS
 
-    subgraph P_INTAKE["🚨 Subsystem 2: Intake & Evacuation Tracking"]
-        P4(["4.0\nSafeTrack Intake &\nDemographic Sync"])
-        P5(["5.0\nAdmission, Room\nAllocation & Checkout"])
-    end
+    %% ── Flow 2: Admission & Room Assignment ──
+    P1 -->|"5. Verified household roster"| P2
+    STAFF -->|"6. Assign room/tent & check-in"| P2
+    D_SHELTER -->|"7. Room availability & capacity"| P2
+    P2 -->|"8. Update occupancy & allocate unit"| D_SHELTER
+    P2 -->|"9. Issue admission ticket & room slot"| RES
 
-    subgraph P_OPS["🛠️ Subsystem 3: Camp Operations & Coordination"]
-        P6(["6.0\nIn-Center Incident &\nHealth Issue Triage"])
-        P7(["7.0\nResource Shortage &\nResQperation Routing"])
-    end
+    %% ── Flow 3: Incident Triage & External Relief Requisitions ──
+    P2 -->|"10. Camp intake status"| P3
+    STAFF -->|"11. Report incident / draft shortage"| P3
+    P3 -->|"12. Store incident & requisition records"| D_OPS
+    P3 -->|"13. Forward approved supply request"| RQ
+    RQ -->|"14. Supply delivery & tracking update"| P3
 
-    subgraph P_COMM["📢 Subsystem 4: Alert Broadcast & Intelligence"]
-        P8(["8.0\nMulti-Channel Alert\nBroadcast Engine"])
-        P9(["9.0\nLive Demographic\nAnalytics & Reporting"])
-    end
+    %% ── Flow 4: Multi-Channel Alert Broadcasts ──
+    P3 -->|"15. Shelter event context"| P4
+    STAFF -->|"16. Compose emergency advisory"| P4
+    D_NOTIF -->|"17. Fetch phone numbers & push tokens"| P4
+    P4 -->|"18. Log dispatch & delivery audit"| D_NOTIF
+    P4 -->|"19. Send SMS & Push payloads"| GW
+    GW -->|"20. Deliver SMS alerts & mobile push notices"| RES
 
-    %% ══════════════════════════════════════════════════════════════════════════
-    %% DATA FLOW CONNECTIONS
-    %% ══════════════════════════════════════════════════════════════════════════
+    %% ── Flow 5: Demographic Intelligence & Humanitarian Reporting ──
+    P4 -->|"21. Live headcount & disaster feed"| P5
+    D_SHELTER -.->|"22. Read occupancy & vulnerability totals"| P5
+    P5 -->|"23. Stream DROMIC & disaster reports"| RQ
+    P5 -->|"24. Live occupancy & demographic dashboard"| STAFF
 
-    %% Process 1.0 (Auth, User Provisioning & Station Assignment)
-    SA -->|"Create accounts, assign roles (SUP/EAD/EPE),\nassign personnel to station"| P1
-    EA -->|"Assign/transfer personnel to shelter station,\nlogin credentials"| P1
-    EP -->|"Login credentials"| P1
-    P1 <-->|"Read/write credentials, roles, station assignment\naudit log, user notifications"| D1
-    P1 <-->|"Validate center existence & link personnel"| D2
-    P1 -->|"HttpOnly secure auth cookies, profile data"| SA
-    P1 -->|"HttpOnly secure auth cookies, assigned station"| EA
-    P1 -->|"HttpOnly secure auth cookies, assigned station"| EP
+    %% ── Visual Styling (Strictly matching photo color palette) ──
+    classDef extNode fill:#2b74d9,stroke:#1d5baf,stroke-width:2px,color:#ffffff,font-weight:bold
+    classDef procNode fill:#f59e0b,stroke:#d97706,stroke-width:2px,color:#ffffff,font-weight:bold
+    classDef storeNode fill:#e5a03d,stroke:#c47f22,stroke-width:2px,color:#ffffff,font-weight:bold
 
-    %% Process 2.0 (Center & Room Config)
-    SA -->|"Register evacuation centers, GPS, capacities"| P2
-    EA -->|"Configure accommodation units, rooms, tents"| P2
-    P2 <-->|"Persist center profiles, occupancy limits"| D2
-    P2 <-->|"Persist room capacities, unit records"| D3
-    P2 -->|"Center directories, floor plan capacities"| EA
-
-    %% Process 3.0 (Disaster Event Management)
-    SA -->|"Declare disaster event, set severity, link centers"| P3
-    P3 <-->|"Store events, hazard types, severity levels"| D4
-    P3 -->|"Active event context"| P5
-    P3 -->|"Active event context"| P8
-    P3 -->|"Event operational status"| EA
-
-    %% Process 4.0 (SafeTrack Demographic Ingestion & Verification)
-    EP -->|"Scan SafeTrack QR code or enter Household ID"| P4
-    P4 <-->|"Query household ID → Return family roster & PWD/pregnant flags"| ST
-    P4 <-->|"Cache / sync verified household & member records"| D5
-    P4 -->|"Demographic verification roster (internal personnel view)"| EP
-    P4 -->|"Verified household payload"| P5
-
-    %% Process 5.0 (Admission, Room Allocation & Checkout)
-    EP -->|"Check-in members present, allocate/change room unit\n(via Unit Grid or Evacuated Household Details drawer)"| P5
-    EP -->|"Process evacuee checkout on return home"| P5
-    HH -->|"Present QR code / ID, verify present members"| P5
-    P5 <-->|"Create/update admission tickets, status ('Evacuated'/'Not Evacuated')"| D6
-    P5 <-->|"Assign/release accommodation unit slots"| D3
-    P5 <-->|"Increment/decrement real-time center occupancy"| D2
-    P5 -->|"Admission ticket, assigned room number"| HH
-    P5 -->|"Intake confirmation & updated headcount"| EP
-    P5 -->|"Live occupancy trigger"| P9
-
-    %% Process 6.0 (Center Issue Reporting & Health Triage)
-    EP -->|"Report medical emergency, facility damage, security incident"| P6
-    EA -->|"Review, prioritize severity, assign handler, resolve issue"| P6
-    P6 <-->|"Store issue tickets, attachments, triage status"| D7
-    P6 -->|"Real-time in-app alert"| D1
-    P6 -->|"Incident summary & resolution status"| EA
-
-    %% Process 7.0 (Resource Shortage & ResQperation Routing)
-    EP -->|"Draft shortage request (food, cots, medicine)"| P7
-    EA -->|"Review, approve & dispatch request"| P7
-    P7 <-->|"Store request records, status lifecycle"| D8
-    P7 -->|"Dispatch approved requisition payload"| RQ
-    RQ -->|"Fulfillment status, tracking ID, delivery confirmation"| P7
-    P7 -->|"Requisition status updates"| EA
-    P7 -->|"Requisition status updates"| EP
-
-    %% Process 8.0 (Multi-Channel Alert Broadcast Engine)
-    EA -->|"Compose advisory, select channel (SMS/Push), filter target area"| P8
-    SA -->|"System-wide emergency broadcast"| P8
-    P8 <-->|"Retrieve contact numbers & active device tokens"| D5
-    P8 <-->|"Retrieve push tokens"| D9
-    P8 <-->|"Persist broadcast records & delivery logs"| D9
-    P8 -->|"Send SMS payload to direct carrier"| TB
-    TB -->|"Direct SMS broadcast alerts"| HH
-    P8 -->|"Send Push payload to mobile gateway"| OS
-    OS -->|"Mobile app push notification dispatches"| HH
-
-    %% Process 9.0 (Live Demographic Analytics & Reporting)
-    D6 -->|"Aggregated admission & member records"| P9
-    D5 -->|"Vulnerability attributes (PWD, pregnant, senior, infant)"| P9
-    D2 -->|"Capacity vs occupancy counts"| P9
-    P9 <-->|"Persist computed periodic & live snapshots"| D10
-    P9 -->|"Demographic breakdown (Age, Gender, PWD, Pregnant), Occupancy Rate"| EA
-    P9 -->|"Cross-center disaster rollup, barangay-wide humanitarian metrics"| SA
-    RQ -->|"Request external DROMIC & utilization reports"| P9
-    P9 -->|"Generated PDF/CSV report stream"| RQ
-
-    %% ══════════════════════════════════════════════════════════════════════════
-    %% STYLING
-    %% ══════════════════════════════════════════════════════════════════════════
-    classDef actorNode   fill:#1e40af,stroke:#1d4ed8,stroke-width:2px,color:#fff,font-weight:bold
-    classDef extNode     fill:#7c3aed,stroke:#6d28d9,stroke-width:2px,color:#fff,font-weight:bold
-    classDef recipNode   fill:#b45309,stroke:#d97706,stroke-width:2px,color:#fff,font-weight:bold
-    classDef processNode fill:#ea580c,stroke:#c2410c,stroke-width:2px,color:#fff,font-weight:bold
-    classDef storeNode   fill:#0f766e,stroke:#0d9488,stroke-width:2px,color:#fff,font-weight:bold
-
-    class SA,EA,EP actorNode
-    class ST,RQ,TB,OS extNode
-    class HH recipNode
-    class P1,P2,P3,P4,P5,P6,P7,P8,P9 processNode
-    class D1,D2,D3,D4,D5,D6,D7,D8,D9,D10 storeNode
+    linkStyle default stroke:#334155,stroke-width:1.5px
 ```
 
 ---

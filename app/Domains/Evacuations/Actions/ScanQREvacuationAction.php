@@ -56,6 +56,9 @@ class ScanQREvacuationAction
             }
 
             $eventId = $this->evacuationRepository->resolveEventId($dto->eventId, $dto->centerId);
+            if (!$eventId) {
+                throw new \Exception('Cannot admit household: there is currently no active disaster event.');
+            }
 
             $existingRecord = \App\Domains\Evacuations\Models\EvacuationRecord::where('household_id', $dto->householdId)
                 ->where('center_id', $dto->centerId)

@@ -93,21 +93,23 @@ class Household extends Model
     public function currentEvacuation(){
         return $this->hasOne(EvacuationRecord::class, 'household_id')
             ->where('household_status_id', HouseholdStatus::EVACUATED)
-            ->where(function ($q) {
-                $q->whereNull('event_id')
-                  ->orWhereHas('event', function ($query) {
-                      $query->whereNull('ended_at');
-                  });
+            ->whereHas('event', function ($query) {
+                $query->whereNull('ended_at');
             })
             ->latest();
     }
 
     /**
-     * The most recent evacuation record (active or checked out) for history tracking.
+     * The most recent evacuation record for an ongoing (non-ended) event.
+     * Ensures Returned Home / Checked Out badges reset automatically once an event ends,
+     * while all historical rows remain preserved in `evacuation_records`.
      */
     public function latestEvacuation(){
         return $this->hasOne(EvacuationRecord::class, 'household_id')
-            ->latestOfMany('verified_at');
+            ->whereHas('event', function ($query) {
+                $query->whereNull('ended_at');
+            })
+            ->latest('verified_at');
     }
 
     /**
@@ -117,11 +119,8 @@ class Household extends Model
     public function currentEvacuations(){
         return $this->hasMany(EvacuationRecord::class, 'household_id')
             ->where('household_status_id', HouseholdStatus::EVACUATED)
-            ->where(function ($q) {
-                $q->whereNull('event_id')
-                  ->orWhereHas('event', function ($query) {
-                      $query->whereNull('ended_at');
-                  });
+            ->whereHas('event', function ($query) {
+                $query->whereNull('ended_at');
             });
     }
 

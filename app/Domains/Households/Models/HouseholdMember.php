@@ -70,7 +70,7 @@ class HouseholdMember extends Model
         static::creating(function ($model) {
             if (!$model->member_id) {
                 do {
-                    $id = 'HM-' . date('Y') . '-' . strtoupper(Str::random(6));
+                    $id = 'NHM-' . date('Y') . '-' . strtoupper(Str::random(6));
                 } while (self::where('member_id', $id)->exists());
                 $model->member_id = $id;
             }

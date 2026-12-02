@@ -166,10 +166,14 @@ class AccommodationUnitController extends BaseApiController
         }
 
         try {
-            $action->execute($unitId, $centerId);
-            return response()->json(['message' => 'Unit deleted successfully']);
+            $unit = $action->execute($unitId, $centerId);
+            $label = $unit->status === 'inactive' ? 'disabled' : 'enabled';
+            return response()->json([
+                'message' => "Unit {$label} successfully",
+                'data'    => $unit,
+            ]);
         } catch (\Exception $e) {
-            return response()->json(['message' => $e->getMessage()], 400);
+            return response()->json(['message' => $e->getMessage()], 422);
         }
     }
 }

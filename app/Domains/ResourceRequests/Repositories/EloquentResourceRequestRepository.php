@@ -53,6 +53,7 @@ class EloquentResourceRequestRepository implements ResourceRequestRepositoryInte
             'requester',
             'handler',
             'status',
+            'type:type_id,type_key,type_label,category,resource_type',
         ];
     }
 
@@ -82,7 +83,8 @@ class EloquentResourceRequestRepository implements ResourceRequestRepositoryInte
             $query->where(function ($q) use ($search) {
                 $q->where('resource_type', 'LIKE', "%{$search}%")
                   ->orWhere('description', 'LIKE', "%{$search}%")
-                  ->orWhere('request_id', 'LIKE', "%{$search}%");
+                  ->orWhere('request_id', 'LIKE', "%{$search}%")
+                  ->orWhereHas('type', fn($tq) => $tq->where('type_label', 'LIKE', "%{$search}%"));
             });
         }
 

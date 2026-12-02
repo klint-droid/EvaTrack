@@ -1,8 +1,8 @@
 -- ============================================================================
 -- KLINT UNIFIED DATABASE — COMPLETE CORRECTED SCHEMA (MySQL 8.0+ / InnoDB)
--- Subsystems Supported: EvaTrack, ResQ / ResQperation, and BIDRCS
+-- Subsystems Supported: EvaTrack, SafeTrack, ResQperation
 -- Total Objects: 122 Base Tables + 2 Analytical Views (124 Total)
--- Generated Date: 2026-11-11 23:09:25
+-- Generated Date: 2026-11-14 20:11:28
 -- Character Set: utf8mb4 | Collation: utf8mb4_0900_ai_ci
 -- ============================================================================
 
@@ -382,7 +382,7 @@ CREATE TABLE `center_issue_reports` (
   `status_id` int DEFAULT NULL,
   `created_at` datetime DEFAULT NULL,
   `updated_at` datetime DEFAULT NULL,
-  `attachment_path` varchar(255) DEFAULT NULL,
+  `attachment_path` text DEFAULT NULL,
   PRIMARY KEY (`report_id`),
   KEY `idx_cir_status_created` (`status_id`,`created_at`),
   KEY `idx_cir_center_status` (`evacuation_center_id`,`status_id`),
@@ -1974,6 +1974,26 @@ CREATE TABLE `resource_request_status` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ----------------------------------------------------------------------------
+-- Table: `resource_request_types`
+-- ----------------------------------------------------------------------------
+DROP TABLE IF EXISTS `resource_request_types`;
+CREATE TABLE `resource_request_types` (
+  `type_id` int NOT NULL AUTO_INCREMENT,
+  `type_key` varchar(60) NOT NULL,
+  `type_label` varchar(100) NOT NULL,
+  `category` varchar(30) NOT NULL DEFAULT 'resource',
+  `resource_type` varchar(100) DEFAULT NULL,
+  `item_name` varchar(150) DEFAULT NULL,
+  `quantity` int DEFAULT 0,
+  `unit` varchar(50) DEFAULT NULL,
+  `storage_depot` varchar(150) DEFAULT NULL,
+  `exp_date` date DEFAULT NULL,
+  PRIMARY KEY (`type_id`),
+  UNIQUE KEY `uk_resource_request_types_key` (`type_key`),
+  KEY `idx_rrt_category` (`category`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- ----------------------------------------------------------------------------
 -- Table: `resource_requests`
 -- ----------------------------------------------------------------------------
 DROP TABLE IF EXISTS `resource_requests`;
@@ -1981,15 +2001,17 @@ CREATE TABLE `resource_requests` (
   `request_id` varchar(255) NOT NULL,
   `request_source` varchar(80) DEFAULT NULL,
   `source_reference` varchar(120) DEFAULT NULL,
-  `request_category` varchar(50) DEFAULT NULL,
+  `category` varchar(30) DEFAULT NULL,
   `evacuation_center_id` varchar(255) DEFAULT NULL,
   `requested_by` varchar(255) DEFAULT NULL,
   `handled_by` varchar(255) DEFAULT NULL,
+  `resource_type_id` int DEFAULT NULL,
   `resource_type` varchar(100) DEFAULT NULL,
   `item_name` varchar(150) DEFAULT NULL,
   `quantity` int DEFAULT NULL,
   `unit` varchar(50) DEFAULT NULL,
   `description` text,
+  `destination` varchar(255) DEFAULT NULL,
   `status_id` int DEFAULT NULL,
   `validation_status` varchar(30) NOT NULL DEFAULT 'needs_validation',
   `validation_notes` text,
@@ -1999,15 +2021,19 @@ CREATE TABLE `resource_requests` (
   `tracking_reference` varchar(120) DEFAULT NULL,
   `created_at` datetime DEFAULT NULL,
   `updated_at` datetime DEFAULT NULL,
+  `urgency_id` int DEFAULT NULL,
   PRIMARY KEY (`request_id`),
   KEY `idx_resource_req_status_created` (`status_id`,`created_at`),
   KEY `idx_rr_center_created` (`evacuation_center_id`,`created_at`),
   KEY `idx_rr_requested_by` (`requested_by`),
   KEY `idx_rr_handled_by` (`handled_by`),
+  KEY `idx_rr_resource_type_id` (`resource_type_id`),
+  KEY `idx_rr_urgency_id` (`urgency_id`),
   KEY `idx_rr_validated_by` (`validated_by_user_id`),
   CONSTRAINT `fk_rr_center` FOREIGN KEY (`evacuation_center_id`) REFERENCES `evacuation_centers` (`evacuation_center_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_rr_handled_by` FOREIGN KEY (`handled_by`) REFERENCES `users` (`user_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_rr_requested_by` FOREIGN KEY (`requested_by`) REFERENCES `users` (`user_id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_rr_resource_type` FOREIGN KEY (`resource_type_id`) REFERENCES `resource_request_types` (`type_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_rr_status` FOREIGN KEY (`status_id`) REFERENCES `resource_request_status` (`status_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_rr_validated_by` FOREIGN KEY (`validated_by_user_id`) REFERENCES `users` (`user_id`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -2568,7 +2594,6 @@ CREATE TABLE `users` (
   `user_id` varchar(255) NOT NULL,
   `first_name` varchar(100) DEFAULT NULL,
   `last_name` varchar(100) DEFAULT NULL,
-  `name` varchar(255) DEFAULT NULL,
   `username` varchar(100) DEFAULT NULL,
   `email` varchar(255) DEFAULT NULL,
   `email_verified_at` timestamp NULL DEFAULT NULL,

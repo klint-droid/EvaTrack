@@ -14,11 +14,33 @@ use App\Domains\ResourceRequests\Actions\CreateResourceRequestAction;
 use App\Domains\ResourceRequests\Actions\GetResourceRequestAction;
 use App\Domains\ResourceRequests\Actions\UpdateResourceRequestStatusAction;
 use App\Domains\ResourceRequests\Actions\DeleteResourceRequestAction;
+use App\Domains\ResourceRequests\Models\ResourceRequestType;
 use OpenApi\Attributes as OA;
 use Exception;
 
 class ResourceRequestController extends BaseApiController
 {
+    #[OA\Get(
+        path: '/resource-request-types',
+        summary: 'List normalized resource request types',
+        security: [['bearerAuth' => []]],
+        tags: ['Support Requests']
+    )]
+    #[OA\Response(response: 200, description: 'Success')]
+    public function types()
+    {
+        $this->authorizeRole('super_admin', 'evac_admin', 'evac_personnel');
+
+        return response()->json([
+            'data' => ResourceRequestType::select([
+                'type_id',
+                'type_key',
+                'type_label',
+                'category',
+                'resource_type',
+            ])->orderBy('type_id')->get(),
+        ]);
+    }
     #[OA\Get(
         path: '/resource-requests',
         summary: 'List resource requests',

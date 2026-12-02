@@ -29,7 +29,8 @@ class EloquentAccommodationUnitRepository implements AccommodationUnitRepository
     {
         $evacuatedStatusIds = $this->getEvacuatedStatusIds();
 
-        $units = AccommodationUnit::with('type')
+        $units = AccommodationUnit::withTrashed()
+            ->with('type')
             ->where('center_id', $centerId)
             ->paginate($perPage);
 
@@ -106,7 +107,8 @@ class EloquentAccommodationUnitRepository implements AccommodationUnitRepository
 
     public function updateUnit(int $unitId, string $centerId, array $data): AccommodationUnit
     {
-        $unit = AccommodationUnit::where('unit_id', $unitId)
+        $unit = AccommodationUnit::withTrashed()
+            ->where('unit_id', $unitId)
             ->where('center_id', $centerId)
             ->firstOrFail();
 
@@ -133,24 +135,76 @@ class EloquentAccommodationUnitRepository implements AccommodationUnitRepository
         return $unit;
     }
 
-    public function deleteUnit(int $unitId, string $centerId): void
+    public function deleteUnit(int $unitId, string $centerId): AccommodationUnit
     {
-        $unit = AccommodationUnit::where('unit_id', $unitId)
+        $unit = AccommodationUnit::withTrashed()
+            ->where('unit_id', $unitId)
             ->where('center_id', $centerId)
             ->firstOrFail();
 
-        $evacuatedStatusIds = $this->getEvacuatedStatusIds();
+        $wasDisabled = $unit->trashed();
 
-        $occupancy = UnitAllocation::where('unit_id', $unit->unit_id)
+        if (!$wasDisabled) {
+            $evacuatedStatusIds = $this->getEvacuatedStatusIds();
+
+            $activeAllocationsQuery = UnitAllocation::where('unit_id', $unit->unit_id)
                 ->join('evacuation_records', 'unit_allocations.evacuation_id', '=', 'evacuation_records.evacuation_id')
+                ->leftJoin('disaster_events', 'evacuation_records.event_id', '=', 'disaster_events.event_id')
                 ->whereIn('evacuation_records.household_status_id', $evacuatedStatusIds)
-                ->sum('evacuation_records.evacuated_count');
+                ->where(function ($q) {
+                    $q->whereNull('evacuation_records.event_id')
+                      ->orWhere(function ($eq) {
+                          $eq->whereNull('disaster_events.ended_at')
+                             ->whereNull('disaster_events.deleted_at');
+                      });
+                });
 
-        if ($occupancy > 0) {
-            throw new Exception('Cannot delete a unit with current occupants. Unassign all households first.');
+            $assignedCount = (int) (clone $activeAllocationsQuery)->count();
+            $occupancy = (int) (clone $activeAllocationsQuery)->sum('evacuation_records.evacuated_count');
+
+            if ($assignedCount > 0 || $occupancy > 0) {
+                throw new Exception("Cannot disable {$unit->name} while households are assigned to it ({$assignedCount} household(s), {$occupancy} evacuee(s)). Unassign all households first.");
+            }
+
+            $unit->delete();
+        } else {
+            $center = EvacuationCenter::where('evacuation_center_id', $centerId)->firstOrFail();
+            $existingTotal = AccommodationUnit::where('center_id', $centerId)
+                ->where('unit_id', '!=', $unitId)
+                ->whereNull('deleted_at')
+                ->sum('max_capacity');
+
+            if (($existingTotal + $unit->max_capacity) > $center->capacity) {
+                throw new Exception("Cannot enable {$unit->name}: total active unit capacity would exceed center capacity ({$center->capacity}).");
+            }
+
+            $unit->restore();
         }
 
-        $unit->delete();
+        try {
+            $user = auth()->user();
+            DB::connection('mysql_v2')->table('audit_logs')->insert([
+                'user_id'         => $user?->user_id,
+                'role_key'        => $user?->role?->role_key ?? null,
+                'module'          => 'accommodation_units',
+                'action'          => $wasDisabled ? 'enable_unit' : 'disable_unit',
+                'reference_table' => 'accommodation_units',
+                'reference_id'    => (string) $unit->unit_id,
+                'old_values'      => json_encode(['status' => $wasDisabled ? 'inactive' : 'active']),
+                'new_values'      => json_encode(['status' => $wasDisabled ? 'active' : 'inactive']),
+                'ip_address'      => request()?->ip(),
+                'user_agent'      => substr((string) request()?->userAgent(), 0, 255),
+                'created_at'      => now(),
+            ]);
+        } catch (\Throwable $e) {
+            // Best-effort audit logging
+        }
+
+        $fresh = AccommodationUnit::withTrashed()->with('type')->findOrFail($unit->unit_id);
+        $fresh->current_occupancy = 0;
+        $fresh->assigned_households_count = 0;
+
+        return $fresh;
     }
 
     public function getAllocationsByUnit(int $unitId): Collection
@@ -179,7 +233,11 @@ class EloquentAccommodationUnitRepository implements AccommodationUnitRepository
         $evacuatedStatusIds = $this->getEvacuatedStatusIds();
 
         return DB::connection('mysql_v2')->transaction(function () use ($unitId, $evacuationId, $assignedByUserId, $evacuatedStatusIds) {
-            $unit = AccommodationUnit::where('unit_id', $unitId)->firstOrFail();
+            $unit = AccommodationUnit::withTrashed()->where('unit_id', $unitId)->firstOrFail();
+
+            if ($unit->trashed()) {
+                throw new Exception("Cannot assign household to {$unit->name} because this unit is currently disabled.");
+            }
 
             $evacuation = EvacuationRecord::where('evacuation_id', $evacuationId)->first();
 

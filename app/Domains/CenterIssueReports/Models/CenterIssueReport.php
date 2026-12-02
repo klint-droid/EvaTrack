@@ -36,14 +36,64 @@ class CenterIssueReport extends Model
         'handled_by'  => 'string',
     ];
 
-    protected $appends = ['attachment_url'];
+    protected $appends = ['attachment_url', 'attachment_urls', 'attachments'];
 
+    /**
+     * Retrieve all stored attachment paths, handling both JSON arrays and legacy single strings.
+     */
+    public function getStoredAttachmentPaths(): array
+    {
+        if (empty($this->attachment_path)) {
+            return [];
+        }
+        $decoded = json_decode($this->attachment_path, true);
+        if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+            return array_values(array_filter($decoded));
+        }
+        return [$this->attachment_path];
+    }
+
+    /**
+     * Legacy accessor returning first attachment URL, or null if none.
+     */
     public function getAttachmentUrlAttribute(): ?string
     {
-        if (!empty($this->attachment_path)) {
-            return asset('storage/' . $this->attachment_path);
+        $urls = $this->attachment_urls;
+        return !empty($urls) ? $urls[0] : null;
+    }
+
+    /**
+     * Accessor returning array of all attachment URLs.
+     */
+    public function getAttachmentUrlsAttribute(): array
+    {
+        $paths = $this->getStoredAttachmentPaths();
+        return array_map(function ($path) {
+            return asset('storage/' . $path);
+        }, $paths);
+    }
+
+    /**
+     * Accessor returning array of rich attachment objects with media type classification.
+     */
+    public function getAttachmentsAttribute(): array
+    {
+        $paths = $this->getStoredAttachmentPaths();
+        $videoExts = ['mp4', 'mov', 'avi', 'wmv', 'webm', 'mkv'];
+        $items = [];
+
+        foreach ($paths as $path) {
+            $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+            $type = in_array($ext, $videoExts, true) ? 'video' : 'image';
+            $items[] = [
+                'path' => $path,
+                'name' => basename($path),
+                'url'  => asset('storage/' . $path),
+                'type' => $type,
+            ];
         }
-        return null;
+
+        return $items;
     }
 
     protected static function boot()
