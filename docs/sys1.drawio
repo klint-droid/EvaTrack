@@ -1,6 +1,6 @@
 <mxfile host="app.diagrams.net" pages="3">
   <diagram name="System Architecture" id="1YYC20JYasd2NVhe_E3w">
-    <mxGraphModel dx="1110" dy="658" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
+    <mxGraphModel dx="443" dy="262" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -59,11 +59,14 @@
         <mxCell id="dGvFxSan67lWmjfFJxWv-117" parent="NqAwiChjAVAv-p03-OqJ-7" style="html=1;whiteSpace=wrap;fontFamily=Verdana;fontStyle=1;fontSize=10;" value="ResourceService" vertex="1">
           <mxGeometry height="30" width="120" x="30" y="90" as="geometry" />
         </mxCell>
-        <mxCell id="dGvFxSan67lWmjfFJxWv-19" parent="1" style="swimlane;" value="External Service" vertex="1">
-          <mxGeometry height="150" width="135" x="545" y="580" as="geometry" />
+        <mxCell id="y0R_tgIDOcqQ6mMidiZ4-5" parent="NqAwiChjAVAv-p03-OqJ-7" style="html=1;whiteSpace=wrap;fontFamily=Verdana;fontStyle=1;fontSize=10;" value="RescueService" vertex="1">
+          <mxGeometry height="30" width="120" x="30" y="55" as="geometry" />
         </mxCell>
-        <mxCell id="dGvFxSan67lWmjfFJxWv-24" parent="dGvFxSan67lWmjfFJxWv-19" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontFamily=Verdana;fontSize=12;fontStyle=1" value="One Signal" vertex="1">
-          <mxGeometry height="30" width="120" x="35" y="40" as="geometry" />
+        <mxCell id="y0R_tgIDOcqQ6mMidiZ4-6" parent="NqAwiChjAVAv-p03-OqJ-7" style="html=1;whiteSpace=wrap;fontFamily=Verdana;fontStyle=1;fontSize=10;" value="BroadcastAlertService" vertex="1">
+          <mxGeometry height="30" width="133" x="23.5" y="129" as="geometry" />
+        </mxCell>
+        <mxCell id="dGvFxSan67lWmjfFJxWv-19" parent="1" style="swimlane;startSize=23;" value="SMS and Push &#xa;Notification Service" vertex="1">
+          <mxGeometry height="150" width="160" x="545" y="580" as="geometry" />
         </mxCell>
         <mxCell id="dGvFxSan67lWmjfFJxWv-25" parent="dGvFxSan67lWmjfFJxWv-19" style="dashed=0;outlineConnect=0;html=1;align=center;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;shape=mxgraph.webicons.sms;fillColor=#86D466;gradientColor=#42B418;labelPerimeter=1;" value="" vertex="1">
           <mxGeometry height="40.5" width="40.5" x="15" y="90" as="geometry" />
@@ -71,8 +74,16 @@
         <mxCell id="dGvFxSan67lWmjfFJxWv-26" parent="dGvFxSan67lWmjfFJxWv-19" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontFamily=Verdana;fontSize=12;fontStyle=1" value="TextBee" vertex="1">
           <mxGeometry height="30" width="120" x="35" y="95.25" as="geometry" />
         </mxCell>
-        <mxCell id="y0R_tgIDOcqQ6mMidiZ4-1" parent="dGvFxSan67lWmjfFJxWv-19" style="shape=image;html=1;verticalAlign=top;verticalLabelPosition=bottom;labelBackgroundColor=#ffffff;imageAspect=0;aspect=fixed;image=https://icons.diagrams.net/assets/material-symbols/1/Wifi_Notification.svg;labelPerimeter=1;imageBackground=light-dark(#FFFFFF,#FFFFFF);" value="" vertex="1">
-          <mxGeometry height="34" width="34" x="18.25" y="43" as="geometry" />
+        <mxCell id="y0R_tgIDOcqQ6mMidiZ4-3" parent="dGvFxSan67lWmjfFJxWv-19" style="strokeColor=#dddddd;fillColor=#FFFFFF;shadow=1;strokeWidth=1;rounded=1;absoluteArcSize=1;arcSize=2;" value="" vertex="1">
+          <mxGeometry height="40.5" width="40.5" x="15" y="44" as="geometry" />
+        </mxCell>
+        <mxCell id="y0R_tgIDOcqQ6mMidiZ4-4" parent="y0R_tgIDOcqQ6mMidiZ4-3" style="sketch=0;dashed=0;connectable=0;html=1;fillColor=#757575;strokeColor=none;shape=mxgraph.gcp2.push_notification_service;part=1;labelPosition=right;verticalLabelPosition=middle;align=left;verticalAlign=middle;spacingLeft=5;fontSize=12;labelPerimeter=1;" value="" vertex="1">
+          <mxGeometry height="32" relative="1" width="32" y="0.5" as="geometry">
+            <mxPoint x="5" y="-16" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="dGvFxSan67lWmjfFJxWv-24" parent="dGvFxSan67lWmjfFJxWv-19" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontFamily=Verdana;fontSize=12;fontStyle=1" value="One Signal" vertex="1">
+          <mxGeometry height="30" width="120" x="40" y="49.25" as="geometry" />
         </mxCell>
         <mxCell id="dGvFxSan67lWmjfFJxWv-17" parent="1" style="swimlane;" value="Data Layer" vertex="1">
           <mxGeometry height="170" width="180" x="220" y="560" as="geometry" />
