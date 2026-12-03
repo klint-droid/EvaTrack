@@ -99,6 +99,8 @@ class UserResource extends JsonResource
             'contact_number'     => $this->contact_number,
             'profile_photo_url'  => $this->profile_photo_url,
             'is_active'          => (bool) ($this->is_active ?? true),
+            'is_archived'        => $this->deleted_at !== null,
+            'archived_at'        => $this->deleted_at?->toISOString(),
             'created_at'         => $this->created_at?->toISOString(),
             'updated_at'         => $this->updated_at?->toISOString(),
         ];

@@ -6,6 +6,7 @@ use App\Domains\Authentication\Actions\AssignCenterAction;
 use App\Domains\Authentication\Actions\CreateUserAction;
 use App\Domains\Authentication\Actions\DeleteUserAction;
 use App\Domains\Authentication\Actions\ListUsersAction;
+use App\Domains\Authentication\Actions\RestoreUserAction;
 use App\Domains\Authentication\Actions\UpdatePasswordAction;
 use App\Domains\Authentication\Actions\UpdateProfileAction;
 use App\Domains\Authentication\Actions\UpdateUserAction;
@@ -47,22 +48,29 @@ class UserController extends Controller
     )]
     #[OA\Parameter(name: 'q', in: 'query', description: 'Search term for name/contact', required: false, schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'role', in: 'query', description: 'Filter by role', required: false, schema: new OA\Schema(type: 'string'))]
+    #[OA\Parameter(name: 'status', in: 'query', description: 'Filter by account status (active, archived, all)', required: false, schema: new OA\Schema(type: 'string', enum: ['active', 'archived', 'all'], default: 'active'))]
     #[OA\Response(response: 200, description: 'Success')]
     #[OA\Response(response: 401, description: 'Unauthenticated')]
     #[OA\Response(response: 403, description: 'Forbidden')]
     public function index(Request $request, ListUsersAction $action): JsonResponse
     {
+        $status = (string) $request->input('status', 'active');
+
         $users = $action->execute(
             authUser: $request->user(),
             search: $request->input('q'),
-            role: $request->input('role')
+            role: $request->input('role'),
+            status: $status
         );
 
         $users->getCollection()->transform(function ($user) use ($request) {
             return (new UserResource($user))->toArray($request);
         });
 
-        return response()->json($users);
+        $payload = $users->toArray();
+        $payload['counts'] = $action->getStatusCounts($request->user());
+
+        return response()->json($payload);
     }
 
     /**
@@ -146,16 +154,16 @@ class UserController extends Controller
     }
 
     /**
-     * Delete an existing user.
+     * Archive (soft-delete) an existing user. Hard deletion is disallowed.
      */
     #[OA\Delete(
         path: '/users/{id}',
-        summary: 'Delete user',
+        summary: 'Archive user',
         security: [['bearerAuth' => []]],
         tags: ['Users']
     )]
     #[OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string'))]
-    #[OA\Response(response: 200, description: 'Deleted successfully')]
+    #[OA\Response(response: 200, description: 'Archived successfully')]
     #[OA\Response(response: 401, description: 'Unauthenticated')]
     #[OA\Response(response: 403, description: 'Forbidden')]
     public function deleteUser(
@@ -172,7 +180,40 @@ class UserController extends Controller
         $action->execute($request->user(), $targetUser);
 
         return response()->json([
-            'message' => 'User deleted successfully'
+            'message' => 'User archived successfully'
+        ]);
+    }
+
+    /**
+     * Restore a previously archived user account.
+     */
+    #[OA\Post(
+        path: '/users/{id}/restore',
+        summary: 'Restore archived user',
+        security: [['bearerAuth' => []]],
+        tags: ['Users']
+    )]
+    #[OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string'))]
+    #[OA\Response(response: 200, description: 'Restored successfully')]
+    #[OA\Response(response: 401, description: 'Unauthenticated')]
+    #[OA\Response(response: 403, description: 'Forbidden')]
+    #[OA\Response(response: 404, description: 'Archived user not found')]
+    public function restoreUser(
+        Request $request,
+        string $id,
+        RestoreUserAction $action,
+        UserRepositoryInterface $userRepository
+    ): JsonResponse {
+        $archivedUser = $userRepository->findTrashedById($id);
+        if (!$archivedUser) {
+            return response()->json(['message' => 'Archived user not found'], 404);
+        }
+
+        $restored = $action->execute($request->user(), $archivedUser);
+
+        return response()->json([
+            'message' => 'User restored successfully',
+            'user'    => new UserResource($restored),
         ]);
     }
 

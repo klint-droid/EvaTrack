@@ -23,19 +23,19 @@ class DeleteUserAction
 
     public function execute(User $authUser, User $targetUser): bool
     {
-        // Cannot delete self
+        // Cannot archive self
         if ($authUser->user_id === $targetUser->user_id) {
-            throw new HttpException(403, 'You cannot delete yourself');
+            throw new HttpException(403, 'You cannot archive your own account');
         }
 
-        // Prevent deleting last super admin
+        // Prevent archiving last super admin
         if ($targetUser->role?->role_key === 'super_admin' && $this->userRepository->countSuperAdmins() <= 1) {
-            throw new HttpException(403, 'Cannot delete the last super admin');
+            throw new HttpException(403, 'Cannot archive the last super admin');
         }
 
-        // Evac admin can only delete personnel
+        // Evac admin can only archive personnel
         if ($authUser->isEvacAdmin() && $targetUser->role?->role_key !== 'evac_personnel') {
-            throw new HttpException(403, 'Admin can only delete personnel');
+            throw new HttpException(403, 'Admin can only archive personnel accounts');
         }
 
         return $this->userRepository->delete($targetUser);

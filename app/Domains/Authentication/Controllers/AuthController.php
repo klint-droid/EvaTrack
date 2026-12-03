@@ -60,6 +60,13 @@ class AuthController extends Controller
 
         $user = Auth::user();
 
+        if ($user->is_active === false || $user->deleted_at !== null) {
+            Auth::logout();
+            return response()->json([
+                'message' => 'This account has been archived and can no longer access the system.'
+            ], 403);
+        }
+
         $user->tokens()->delete();
 
         $token = $user->createToken('api-token')->plainTextToken;

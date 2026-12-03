@@ -65,11 +65,13 @@ Route::middleware(['auth:sanctum', 'role:super_admin'])->group(function () {
     Route::post('/users', [UserController::class, 'createUser']);
 });
 
-// User listing, updating, deleting, and center assignment
+// User listing, updating, archiving, restoring, and center assignment
 Route::middleware(['auth:sanctum', 'role:super_admin,evac_admin'])->group(function () {
     Route::get('/users', [UserController::class, 'index']);
     Route::put('/users/{id}', [UserController::class, 'updateUser']);
     Route::delete('/users/{id}', [UserController::class, 'deleteUser']);
+    Route::post('/users/{id}/archive', [UserController::class, 'deleteUser']);
+    Route::post('/users/{id}/restore', [UserController::class, 'restoreUser']);
     Route::post('/users/{user}/assign-center', [UserController::class, 'assignCenter']);
     Route::get('/users/{user}/assignments', [UserController::class, 'assignments']);
 });

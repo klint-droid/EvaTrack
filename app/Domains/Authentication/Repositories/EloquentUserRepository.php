@@ -2,6 +2,7 @@
 
 namespace App\Domains\Authentication\Repositories;
 
+use App\Domains\Authentication\Models\CenterPersonnelAssignment;
 use App\Domains\Authentication\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -17,9 +18,13 @@ class EloquentUserRepository implements UserRepositoryInterface
     /**
      * {@inheritDoc}
      */
-    public function paginateWithFilters(?string $search, ?string $role, array $allowedRoles, int $perPage = 10): LengthAwarePaginator
+    public function paginateWithFilters(?string $search, ?string $role, array $allowedRoles, int $perPage = 10, string $status = 'active'): LengthAwarePaginator
     {
-        $query = User::with(['role', 'assignedCenter', 'currentPersonnelAssignment.center']);
+        $query = match ($status) {
+            'archived' => User::onlyTrashed()->with(['role', 'assignedCenter', 'currentPersonnelAssignment.center']),
+            'all'      => User::withTrashed()->with(['role', 'assignedCenter', 'currentPersonnelAssignment.center']),
+            default    => User::with(['role', 'assignedCenter', 'currentPersonnelAssignment.center']),
+        };
 
         // Scope to caller's allowed roles
         $query->whereHas('role', function ($q) use ($allowedRoles) {
@@ -45,7 +50,21 @@ class EloquentUserRepository implements UserRepositoryInterface
             });
         }
 
-        return $query->orderBy('created_at', 'desc')->paginate($perPage);
+        $orderColumn = $status === 'archived' ? 'deleted_at' : 'created_at';
+
+        return $query->orderBy($orderColumn, 'desc')->paginate($perPage);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function countByStatus(array $allowedRoles, bool $archived = false): int
+    {
+        $query = $archived ? User::onlyTrashed() : User::query();
+
+        return $query->whereHas('role', function ($q) use ($allowedRoles) {
+            $q->whereIn('role_key', $allowedRoles);
+        })->count();
     }
 
     /**
@@ -54,6 +73,16 @@ class EloquentUserRepository implements UserRepositoryInterface
     public function findById(string $id): ?User
     {
         return User::with(['role', 'assignedCenter', 'currentPersonnelAssignment.center'])->find($id);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function findTrashedById(string $id): ?User
+    {
+        return User::onlyTrashed()
+            ->with(['role', 'assignedCenter', 'currentPersonnelAssignment.center'])
+            ->find($id);
     }
 
     /**
@@ -83,11 +112,40 @@ class EloquentUserRepository implements UserRepositoryInterface
     }
 
     /**
-     * {@inheritDoc}
+     * Archive (soft-delete) the user instead of hard-deleting:
+     * - Deactivates account (`is_active = false`)
+     * - Revokes all active Sanctum API tokens
+     * - Relieves active center assignment and clears `assigned_center_id`
+     * - Sets `deleted_at` via Eloquent SoftDeletes
      */
     public function delete(User $user): bool
     {
+        $user->tokens()->delete();
+
+        CenterPersonnelAssignment::where('user_id', $user->user_id)
+            ->where('status', 'active')
+            ->update([
+                'status'      => 'relieved',
+                'relieved_at' => now(),
+            ]);
+
+        $user->forceFill([
+            'is_active'          => false,
+            'assigned_center_id' => null,
+        ])->save();
+
         return (bool) $user->delete();
+    }
+
+    /**
+     * Restore a soft-deleted (archived) user and re-activate their account.
+     */
+    public function restore(User $user): User
+    {
+        $user->restore();
+        $user->forceFill(['is_active' => true])->save();
+
+        return $user->fresh(['role', 'assignedCenter', 'currentPersonnelAssignment.center']);
     }
 
     /**

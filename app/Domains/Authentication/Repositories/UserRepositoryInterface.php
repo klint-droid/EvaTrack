@@ -22,7 +22,12 @@ interface UserRepositoryInterface
      * @param int $perPage Number of records per page.
      * @return LengthAwarePaginator
      */
-    public function paginateWithFilters(?string $search, ?string $role, array $allowedRoles, int $perPage = 10): LengthAwarePaginator;
+    public function paginateWithFilters(?string $search, ?string $role, array $allowedRoles, int $perPage = 10, string $status = 'active'): LengthAwarePaginator;
+
+    /**
+     * Count users in the given allowed roles for either active or archived state.
+     */
+    public function countByStatus(array $allowedRoles, bool $archived = false): int;
 
     /**
      * Find a user by primary key (user_id).
@@ -31,6 +36,14 @@ interface UserRepositoryInterface
      * @return User|null
      */
     public function findById(string $id): ?User;
+
+    /**
+     * Find a soft-deleted (archived) user by primary key (user_id).
+     *
+     * @param string $id
+     * @return User|null
+     */
+    public function findTrashedById(string $id): ?User;
 
     /**
      * Find a user by contact number.
@@ -58,12 +71,20 @@ interface UserRepositoryInterface
     public function update(User $user, array $data): User;
 
     /**
-     * Delete an existing user record.
+     * Archive (soft-delete) an existing user record. Never hard-deletes.
      *
      * @param User $user
      * @return bool
      */
     public function delete(User $user): bool;
+
+    /**
+     * Restore an archived (soft-deleted) user record.
+     *
+     * @param User $user
+     * @return User
+     */
+    public function restore(User $user): User;
 
     /**
      * Count total active super admins in the system.
