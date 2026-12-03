@@ -1,6 +1,6 @@
 <mxfile host="app.diagrams.net" pages="3">
   <diagram name="System Architecture" id="1YYC20JYasd2NVhe_E3w">
-    <mxGraphModel dx="443" dy="262" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
+    <mxGraphModel dx="1110" dy="658" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -141,12 +141,11 @@
             <mxPoint x="545" y="680" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="dGvFxSan67lWmjfFJxWv-64" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontFamily=Verdana;fontSize=10;fontStyle=1" value="Send Alerts" vertex="1">
+        <mxCell id="dGvFxSan67lWmjfFJxWv-64" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontFamily=Verdana;fontSize=10;fontStyle=1" value="Send Alerts&lt;br&gt;SMS &amp;amp; Push" vertex="1">
           <mxGeometry height="30" width="90" x="470" y="437" as="geometry" />
         </mxCell>
-        <mxCell id="dGvFxSan67lWmjfFJxWv-67" edge="1" parent="1" source="NqAwiChjAVAv-p03-OqJ-7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;exitX=0.75;exitY=1;exitDx=0;exitDy=0;sketch=1;curveFitting=1;jiggle=2;endArrow=none;endFill=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="dGvFxSan67lWmjfFJxWv-66" value="">
-          <mxGeometry relative="1" as="geometry">
-            <Array as="points" />
+        <mxCell id="dGvFxSan67lWmjfFJxWv-67" edge="1" parent="1" source="y0R_tgIDOcqQ6mMidiZ4-6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;exitX=1;exitY=0.5;exitDx=0;exitDy=0;sketch=1;curveFitting=1;jiggle=2;endArrow=none;endFill=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="dGvFxSan67lWmjfFJxWv-66" value="">
+          <mxGeometry relative="1" x="0.8137" as="geometry">
             <mxPoint x="680" y="440" as="sourcePoint" />
             <mxPoint x="615" y="620" as="targetPoint" />
           </mxGeometry>
@@ -238,8 +237,8 @@
             <mxPoint as="offset" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="o5B4z9NnRLBpgGtjk2MK-1" edge="1" parent="1" source="NqAwiChjAVAv-p03-OqJ-7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;sketch=1;curveFitting=1;jiggle=2;endArrow=none;endFill=0;startArrow=classic;startFill=1;entryX=1;entryY=0.75;entryDx=0;entryDy=0;exitX=1;exitY=1;exitDx=0;exitDy=0;" target="dGvFxSan67lWmjfFJxWv-60" value="">
-          <mxGeometry relative="1" x="0.7054" as="geometry">
+        <mxCell id="o5B4z9NnRLBpgGtjk2MK-1" edge="1" parent="1" source="NqAwiChjAVAv-p03-OqJ-7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;sketch=1;curveFitting=1;jiggle=2;endArrow=none;endFill=0;startArrow=classic;startFill=1;entryX=1;entryY=0.75;entryDx=0;entryDy=0;exitX=0.75;exitY=1;exitDx=0;exitDy=0;" target="dGvFxSan67lWmjfFJxWv-60" value="">
+          <mxGeometry relative="1" x="0.6698" as="geometry">
             <mxPoint x="597.06" y="440.01" as="sourcePoint" />
             <mxPoint x="401.25" y="483" as="targetPoint" />
           </mxGeometry>
