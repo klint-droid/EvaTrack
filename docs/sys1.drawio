@@ -1834,6 +1834,9 @@
         <mxCell id="acqIwWXo8GcOKvOdDBsL-2" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;pointerEvents=0;recursiveResize=0;container=1;collapsible=0;width=160;" value="EvaTrack" vertex="1">
           <mxGeometry height="836" width="613" x="121" y="94" as="geometry" />
         </mxCell>
+        <mxCell id="acqIwWXo8GcOKvOdDBsL-3" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;labelPerimeter=1;" value="Evacuation&lt;br&gt;&amp;nbsp;Admin" vertex="1">
+          <mxGeometry height="41" width="22" x="788" y="179" as="geometry" />
+        </mxCell>
       </root>
     </mxGraphModel>
   </diagram>
