@@ -1824,12 +1824,15 @@
     </mxGraphModel>
   </diagram>
   <diagram id="gKqErhX6a1HgDlwYjeyo" name="Use Case">
-    <mxGraphModel dx="1596" dy="946" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
+    <mxGraphModel dx="1321" dy="783" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="acqIwWXo8GcOKvOdDBsL-1" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;labelPerimeter=1;" value="Actor" vertex="1">
-          <mxGeometry height="60" width="30" x="137" y="179" as="geometry" />
+        <mxCell id="acqIwWXo8GcOKvOdDBsL-1" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;labelPerimeter=1;" value="Super Admin" vertex="1">
+          <mxGeometry height="41" width="22" x="45" y="173" as="geometry" />
+        </mxCell>
+        <mxCell id="acqIwWXo8GcOKvOdDBsL-2" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;pointerEvents=0;recursiveResize=0;container=1;collapsible=0;width=160;" value="EvaTrack" vertex="1">
+          <mxGeometry height="836" width="613" x="121" y="94" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>
