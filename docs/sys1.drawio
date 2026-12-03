@@ -1856,7 +1856,7 @@
           <mxGeometry height="41" width="110.5" x="251.25" y="14" as="geometry" />
         </mxCell>
         <mxCell id="acqIwWXo8GcOKvOdDBsL-19" parent="acqIwWXo8GcOKvOdDBsL-2" style="ellipse;html=1;whiteSpace=wrap;fillColor=light-dark(#FFFFFF,#FFFFFF);fontColor=light-dark(#000000,#000000);" value="User Management" vertex="1">
-          <mxGeometry height="49" width="110.5" x="244" y="146" as="geometry" />
+          <mxGeometry height="49" width="110.5" x="238" y="132" as="geometry" />
         </mxCell>
         <mxCell id="acqIwWXo8GcOKvOdDBsL-21" parent="acqIwWXo8GcOKvOdDBsL-2" style="ellipse;html=1;whiteSpace=wrap;fillColor=light-dark(#FFFFFF,#FFFFFF);fontColor=light-dark(#000000,#000000);" value="Archive &amp;amp; Restore User" vertex="1">
           <mxGeometry height="49" width="110.5" x="173" y="76" as="geometry" />
