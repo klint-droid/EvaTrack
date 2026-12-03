@@ -1824,10 +1824,13 @@
     </mxGraphModel>
   </diagram>
   <diagram id="gKqErhX6a1HgDlwYjeyo" name="Use Case">
-    <mxGraphModel dx="1596" dy="946" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
+    <mxGraphModel dx="638" dy="378" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
+        <mxCell id="acqIwWXo8GcOKvOdDBsL-65" edge="1" parent="1" source="acqIwWXo8GcOKvOdDBsL-3" style="rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=1;entryY=0.5;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="acqIwWXo8GcOKvOdDBsL-58">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
         <mxCell id="acqIwWXo8GcOKvOdDBsL-76" edge="1" parent="1" source="acqIwWXo8GcOKvOdDBsL-4" style="rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="acqIwWXo8GcOKvOdDBsL-74">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
@@ -1975,6 +1978,9 @@
         <mxCell id="acqIwWXo8GcOKvOdDBsL-77" parent="acqIwWXo8GcOKvOdDBsL-2" style="ellipse;html=1;whiteSpace=wrap;fillColor=light-dark(#FFFFFF,#FFFFFF);fontColor=light-dark(#000000,#000000);" value="Assign household" vertex="1">
           <mxGeometry height="59" width="113" x="157" y="430" as="geometry" />
         </mxCell>
+        <mxCell id="acqIwWXo8GcOKvOdDBsL-81" parent="acqIwWXo8GcOKvOdDBsL-2" style="ellipse;html=1;whiteSpace=wrap;fillColor=light-dark(#FFFFFF,#FFFFFF);fontColor=light-dark(#000000,#000000);" value="Receive SMS &amp;amp; Push Alerts" vertex="1">
+          <mxGeometry height="49" width="110.5" x="485" y="571" as="geometry" />
+        </mxCell>
         <mxCell id="acqIwWXo8GcOKvOdDBsL-11" edge="1" parent="1" source="acqIwWXo8GcOKvOdDBsL-3" style="rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=1;entryY=0.5;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="acqIwWXo8GcOKvOdDBsL-10">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
@@ -1985,9 +1991,6 @@
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="acqIwWXo8GcOKvOdDBsL-36" edge="1" parent="1" source="acqIwWXo8GcOKvOdDBsL-3" style="rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=1;entryY=0;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="acqIwWXo8GcOKvOdDBsL-34">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="acqIwWXo8GcOKvOdDBsL-65" edge="1" parent="1" source="acqIwWXo8GcOKvOdDBsL-3" style="rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=1;entryY=0.5;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="acqIwWXo8GcOKvOdDBsL-58">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="acqIwWXo8GcOKvOdDBsL-67" edge="1" parent="1" source="acqIwWXo8GcOKvOdDBsL-3" style="rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=1;entryY=0.5;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="acqIwWXo8GcOKvOdDBsL-66">
@@ -2016,6 +2019,9 @@
             <mxPoint x="783" y="227" as="sourcePoint" />
             <mxPoint x="460" y="70" as="targetPoint" />
           </mxGeometry>
+        </mxCell>
+        <mxCell id="acqIwWXo8GcOKvOdDBsL-80" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;labelPerimeter=1;" value="Household /&lt;br&gt;Resident" vertex="1">
+          <mxGeometry height="41" width="22" x="789" y="603" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>
