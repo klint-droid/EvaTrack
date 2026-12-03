@@ -1824,7 +1824,7 @@
     </mxGraphModel>
   </diagram>
   <diagram id="gKqErhX6a1HgDlwYjeyo" name="Use Case">
-    <mxGraphModel dx="638" dy="378" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
+    <mxGraphModel dx="1964" dy="1164" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -1970,7 +1970,7 @@
           <mxGeometry height="49" width="110.5" x="357" y="465" as="geometry" />
         </mxCell>
         <mxCell id="acqIwWXo8GcOKvOdDBsL-74" parent="acqIwWXo8GcOKvOdDBsL-2" style="ellipse;html=1;whiteSpace=wrap;fillColor=light-dark(#FFFFFF,#FFFFFF);fontColor=light-dark(#000000,#000000);" value="Reports &amp;amp; Analytics" vertex="1">
-          <mxGeometry height="49" width="110.5" x="271" y="674" as="geometry" />
+          <mxGeometry height="49" width="110.5" x="305" y="644" as="geometry" />
         </mxCell>
         <mxCell id="acqIwWXo8GcOKvOdDBsL-79" edge="1" parent="acqIwWXo8GcOKvOdDBsL-2" source="acqIwWXo8GcOKvOdDBsL-77" style="rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0;entryY=1;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="acqIwWXo8GcOKvOdDBsL-34">
           <mxGeometry relative="1" as="geometry" />
