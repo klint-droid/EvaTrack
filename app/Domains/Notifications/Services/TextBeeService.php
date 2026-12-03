@@ -2,10 +2,11 @@
 
 namespace App\Domains\Notifications\Services;
 
+use App\Domains\Notifications\Contracts\SmsGatewayInterface;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
-class TextBeeService
+class TextBeeService implements SmsGatewayInterface
 {
     protected string $apiKey;
     protected string $deviceId;
@@ -13,8 +14,8 @@ class TextBeeService
 
     public function __construct()
     {
-        $this->apiKey   = config('services.textbee.api_key');
-        $this->deviceId = config('services.textbee.device_id');
+        $this->apiKey   = (string) config('services.textbee.api_key', '');
+        $this->deviceId = (string) config('services.textbee.device_id', '');
     }
 
     /**

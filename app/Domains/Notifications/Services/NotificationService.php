@@ -2,6 +2,8 @@
 
 namespace App\Domains\Notifications\Services;
 
+use App\Domains\Notifications\Contracts\PushGatewayInterface;
+use App\Domains\Notifications\Contracts\SmsGatewayInterface;
 use App\Domains\Notifications\Models\DeviceToken;
 use App\Domains\Households\Models\Household;
 use App\Domains\Notifications\Models\Notification;
@@ -15,8 +17,8 @@ use Illuminate\Support\Facades\Log;
 class NotificationService
 {
     public function __construct(
-        protected TextBeeService   $sms,
-        protected OneSignalService $push,
+        protected SmsGatewayInterface  $sms,
+        protected PushGatewayInterface $push,
     ) {}
 
     private function ensureLookupsSeeded(): void

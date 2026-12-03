@@ -19,6 +19,10 @@ use App\Domains\CenterIssueReports\Repositories\CenterIssueReportRepositoryInter
 use App\Domains\CenterIssueReports\Repositories\EloquentCenterIssueReportRepository;
 use App\Domains\Authentication\Repositories\UserRepositoryInterface;
 use App\Domains\Authentication\Repositories\EloquentUserRepository;
+use App\Domains\Notifications\Contracts\SmsGatewayInterface;
+use App\Domains\Notifications\Contracts\PushGatewayInterface;
+use App\Domains\Notifications\Services\TextBeeService;
+use App\Domains\Notifications\Services\OneSignalService;
 
 class RepositoryServiceProvider extends ServiceProvider
 {
@@ -35,6 +39,9 @@ class RepositoryServiceProvider extends ServiceProvider
         $this->app->bind(ResourceRequestRepositoryInterface::class, EloquentResourceRequestRepository::class);
         $this->app->bind(CenterIssueReportRepositoryInterface::class, EloquentCenterIssueReportRepository::class);
         $this->app->bind(UserRepositoryInterface::class, EloquentUserRepository::class);
+
+        $this->app->bind(SmsGatewayInterface::class, TextBeeService::class);
+        $this->app->bind(PushGatewayInterface::class, OneSignalService::class);
     }
 
     /**

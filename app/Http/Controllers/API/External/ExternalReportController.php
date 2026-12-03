@@ -2,13 +2,12 @@
 
 namespace App\Http\Controllers\API\External;
 
-use App\Domains\Analytics\Controllers\AnalyticsExportController;
+use App\Domains\Analytics\Services\AnalyticsExportService;
 use App\Domains\Analytics\Services\LiveAnalyticsService;
 use App\Domains\Analytics\Support\AnalyticsDateRange;
+use App\Domains\Analytics\Support\ExportResponseRenderer;
 use App\Domains\EvacuationEvents\Models\DisasterEvent;
 use App\Http\Controllers\Controller;
-use Barryvdh\DomPDF\Facade\Pdf;
-use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -21,7 +20,8 @@ class ExternalReportController extends Controller
 {
     public function __construct(
         private LiveAnalyticsService $analyticsService,
-        private AnalyticsExportController $exportController
+        private AnalyticsExportService $exportService,
+        private ExportResponseRenderer $renderer,
     ) {}
 
     /**
@@ -36,8 +36,6 @@ class ExternalReportController extends Controller
      */
     public function generate(Request $request): Response
     {
-        $request->attributes->set('is_external_api', true);
-
         $validated = $request->validate([
             'report_type' => 'nullable|string|in:demographics,dromic,utilization,vulnerable,resources,issues,daily-intake,general,all',
             'format'      => 'nullable|string|in:json,pdf',
@@ -65,18 +63,8 @@ class ExternalReportController extends Controller
             return $this->generatePdfLink($request, $reportType, $eventId, $centerId, $startDate, $endDate);
         }
 
-        // Ensure downstream AnalyticsExportController returns structured JSON
-        $request->merge(['format' => 'json']);
-
-        return match ($reportType) {
-            'dromic'       => $this->exportController->dromicMasterList($request),
-            'demographics' => $this->exportController->demographicSummary($request),
-            'utilization'  => $this->exportController->centerUtilization($request),
-            'vulnerable'   => $this->exportController->vulnerableGroups($request),
-            'resources'    => $this->exportController->resourceRequests($request),
-            'issues'       => $this->exportController->centerIssues($request),
-            'daily-intake' => $this->exportController->dailyIntake($request),
-            default        => response()->json([
+        if (in_array($reportType, ['general', 'all'], true)) {
+            return response()->json([
                 'status'      => 'success',
                 'report_type' => 'general',
                 'format'      => 'json',
@@ -95,8 +83,12 @@ class ExternalReportController extends Controller
                     $startDate,
                     $endDate
                 ),
-            ], 200),
-        };
+            ], 200);
+        }
+
+        $payload = $this->exportService->buildReport($reportType, $request);
+
+        return $this->renderer->toJsonResponse($payload);
     }
 
     /**
@@ -111,8 +103,6 @@ class ExternalReportController extends Controller
         ?string $startDate,
         ?string $endDate
     ): JsonResponse {
-        $request->merge(['format' => 'pdf']);
-
         if (in_array($reportType, ['general', 'all'], true)) {
             $analytics = $this->analyticsService->getDashboardAnalytics(
                 $eventId,
@@ -121,35 +111,14 @@ class ExternalReportController extends Controller
                 $endDate
             );
 
-            $meta = $this->exportController->getFilterMeta($request);
-            if (!empty($meta['generated_at'])) {
-                try {
-                    $meta['generated_at'] = Carbon::parse($meta['generated_at'])->format('Y-m-d H:i:s');
-                } catch (\Throwable) {
-                    // Keep original string
-                }
-            }
-
-            $pdfBinary = Pdf::loadView('exports.general', [
+            $pdfBinary = $this->renderer->renderViewToPdfBinary('exports.general', [
                 'title'     => 'General Evacuation & Analytics Summary Report',
-                'meta'      => $meta,
+                'meta'      => $this->exportService->getFilterMeta($request),
                 'analytics' => $analytics,
-            ])
-                ->setPaper('a4', 'landscape')
-                ->setOption('isRemoteEnabled', true)
-                ->output();
+            ]);
         } else {
-            $pdfResponse = match ($reportType) {
-                'dromic'       => $this->exportController->dromicMasterList($request),
-                'demographics' => $this->exportController->demographicSummary($request),
-                'utilization'  => $this->exportController->centerUtilization($request),
-                'vulnerable'   => $this->exportController->vulnerableGroups($request),
-                'resources'    => $this->exportController->resourceRequests($request),
-                'issues'       => $this->exportController->centerIssues($request),
-                'daily-intake' => $this->exportController->dailyIntake($request),
-            };
-
-            $pdfBinary = $pdfResponse->getContent();
+            $payload   = $this->exportService->buildReport($reportType, $request);
+            $pdfBinary = $this->renderer->toPdfBinary($payload);
         }
 
         $safePrefix  = $reportType === 'all' ? 'general' : $reportType;
@@ -201,9 +170,6 @@ class ExternalReportController extends Controller
     /**
      * GET /api/v1/external/reports/download/{filename}
      * Serves the generated PDF from local storage using a Laravel signed URL.
-     * Defaults to `inline` so external systems can preview in an iframe/new tab
-     * and download via browser controls; pass `?download=1` (signed via `attachment_url`)
-     * to force an attachment download.
      */
     public function download(Request $request, string $filename): StreamedResponse
     {

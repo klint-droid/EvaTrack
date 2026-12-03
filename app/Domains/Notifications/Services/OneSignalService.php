@@ -2,10 +2,11 @@
 
 namespace App\Domains\Notifications\Services;
 
+use App\Domains\Notifications\Contracts\PushGatewayInterface;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
-class OneSignalService
+class OneSignalService implements PushGatewayInterface
 {
     protected string $appId;
     protected string $apiKey;
@@ -13,8 +14,8 @@ class OneSignalService
 
     public function __construct()
     {
-        $this->appId  = config('services.onesignal.app_id');
-        $this->apiKey = config('services.onesignal.api_key');
+        $this->appId  = (string) config('services.onesignal.app_id', '');
+        $this->apiKey = (string) config('services.onesignal.api_key', '');
     }
 
     /**
