@@ -47,10 +47,10 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="dGvFxSan67lWmjfFJxWv-53" edge="1" parent="1" source="dGvFxSan67lWmjfFJxWv-66" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;sketch=1;curveFitting=1;jiggle=2;" target="dGvFxSan67lWmjfFJxWv-23">
+        <mxCell id="dGvFxSan67lWmjfFJxWv-53" edge="1" parent="1" source="dGvFxSan67lWmjfFJxWv-66" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;sketch=1;curveFitting=1;jiggle=2;">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="695" y="455" as="sourcePoint" />
-            <mxPoint x="645" y="665.0000000000002" as="targetPoint" />
+            <mxPoint x="580.25" y="620" as="targetPoint" />
           </mxGeometry>
         </mxCell>
         <mxCell id="NqAwiChjAVAv-p03-OqJ-7" parent="1" style="swimlane;whiteSpace=wrap;html=1;" value="ResQperation (Backend API)" vertex="1">
@@ -62,9 +62,6 @@
         <mxCell id="dGvFxSan67lWmjfFJxWv-19" parent="1" style="swimlane;" value="External Service" vertex="1">
           <mxGeometry height="150" width="135" x="545" y="580" as="geometry" />
         </mxCell>
-        <mxCell id="dGvFxSan67lWmjfFJxWv-23" parent="dGvFxSan67lWmjfFJxWv-19" style="image;aspect=fixed;perimeter=ellipsePerimeter;html=1;align=center;shadow=0;dashed=0;fontColor=#4277BB;labelBackgroundColor=default;fontSize=12;spacingTop=3;image=img/lib/ibm/management/push_notifications.svg;labelPerimeter=1;" value="" vertex="1">
-          <mxGeometry height="40.5" width="40.5" x="15" y="40" as="geometry" />
-        </mxCell>
         <mxCell id="dGvFxSan67lWmjfFJxWv-24" parent="dGvFxSan67lWmjfFJxWv-19" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontFamily=Verdana;fontSize=12;fontStyle=1" value="One Signal" vertex="1">
           <mxGeometry height="30" width="120" x="35" y="40" as="geometry" />
         </mxCell>
@@ -73,6 +70,9 @@
         </mxCell>
         <mxCell id="dGvFxSan67lWmjfFJxWv-26" parent="dGvFxSan67lWmjfFJxWv-19" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontFamily=Verdana;fontSize=12;fontStyle=1" value="TextBee" vertex="1">
           <mxGeometry height="30" width="120" x="35" y="95.25" as="geometry" />
+        </mxCell>
+        <mxCell id="y0R_tgIDOcqQ6mMidiZ4-1" parent="dGvFxSan67lWmjfFJxWv-19" style="shape=image;html=1;verticalAlign=top;verticalLabelPosition=bottom;labelBackgroundColor=#ffffff;imageAspect=0;aspect=fixed;image=https://icons.diagrams.net/assets/material-symbols/1/Wifi_Notification.svg;labelPerimeter=1;imageBackground=light-dark(#FFFFFF,#FFFFFF);" value="" vertex="1">
+          <mxGeometry height="34" width="34" x="18.25" y="43" as="geometry" />
         </mxCell>
         <mxCell id="dGvFxSan67lWmjfFJxWv-17" parent="1" style="swimlane;" value="Data Layer" vertex="1">
           <mxGeometry height="170" width="180" x="220" y="560" as="geometry" />
