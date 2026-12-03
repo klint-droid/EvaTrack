@@ -1889,7 +1889,7 @@
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="acqIwWXo8GcOKvOdDBsL-37" parent="acqIwWXo8GcOKvOdDBsL-2" style="ellipse;html=1;whiteSpace=wrap;fillColor=light-dark(#FFFFFF,#FFFFFF);fontColor=light-dark(#000000,#000000);" value="Household Admission" vertex="1">
-          <mxGeometry height="49" width="110.5" x="47" y="277" as="geometry" />
+          <mxGeometry height="49" width="110.5" x="46" y="291" as="geometry" />
         </mxCell>
         <mxCell id="acqIwWXo8GcOKvOdDBsL-40" parent="acqIwWXo8GcOKvOdDBsL-2" style="ellipse;html=1;whiteSpace=wrap;fillColor=light-dark(#FFFFFF,#FFFFFF);fontColor=light-dark(#000000,#000000);" value="Scan QR" vertex="1">
           <mxGeometry height="38" width="77.5" x="192.5" y="266" as="geometry" />
