@@ -1855,6 +1855,12 @@
         <mxCell id="acqIwWXo8GcOKvOdDBsL-5" parent="acqIwWXo8GcOKvOdDBsL-2" style="ellipse;html=1;whiteSpace=wrap;fontColor=light-dark(#000000,#000000);fillColor=light-dark(#FFFFFF,#FFFFFF);" value="Login" vertex="1">
           <mxGeometry height="41" width="110.5" x="251.25" y="14" as="geometry" />
         </mxCell>
+        <mxCell id="acqIwWXo8GcOKvOdDBsL-27" edge="1" parent="acqIwWXo8GcOKvOdDBsL-2" source="acqIwWXo8GcOKvOdDBsL-19" style="rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0;entryY=1;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="acqIwWXo8GcOKvOdDBsL-25">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="acqIwWXo8GcOKvOdDBsL-28" edge="1" parent="acqIwWXo8GcOKvOdDBsL-2" source="acqIwWXo8GcOKvOdDBsL-19" style="rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=1;entryY=1;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="acqIwWXo8GcOKvOdDBsL-21">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
         <mxCell id="acqIwWXo8GcOKvOdDBsL-19" parent="acqIwWXo8GcOKvOdDBsL-2" style="ellipse;html=1;whiteSpace=wrap;fillColor=light-dark(#FFFFFF,#FFFFFF);fontColor=light-dark(#000000,#000000);" value="User Management" vertex="1">
           <mxGeometry height="49" width="110.5" x="238" y="132" as="geometry" />
         </mxCell>
