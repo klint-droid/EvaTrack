@@ -2,6 +2,8 @@
 
 namespace App\Domains\Analytics\Services;
 
+use App\Domains\Analytics\Calculators\DemographicMetricsCalculator;
+use App\Domains\Analytics\Calculators\EvacuationMetricsCalculator;
 use App\Domains\Analytics\DTOs\ExportReportPayload;
 use App\Domains\Analytics\Support\AnalyticsDateRange;
 use App\Domains\CenterIssueReports\Models\CenterIssueReport;
@@ -9,6 +11,7 @@ use App\Domains\EvacuationCenters\Models\EvacuationCenter;
 use App\Domains\EvacuationEvents\Models\DisasterEvent;
 use App\Domains\Evacuations\Models\EvacuatedMember;
 use App\Domains\Evacuations\Models\EvacuationRecord;
+use App\Domains\Households\Models\HouseholdStatus;
 use App\Domains\ReferenceData\Models\Gender;
 use App\Domains\ResourceRequests\Models\ResourceRequest;
 use Carbon\Carbon;
@@ -20,6 +23,163 @@ use Illuminate\Support\Facades\Auth;
  */
 class AnalyticsExportService
 {
+    public function __construct(
+        protected EvacuationMetricsCalculator $evacuationMetrics,
+        protected DemographicMetricsCalculator $demographicMetrics,
+    ) {}
+
+    /**
+     * Build the consolidated External General Report (JSON & PDF 1:1) without time-series
+     * evacuation trends or broadcast logs: includes Executive KPIs, Demographics, Center
+     * Performance, Household Evacuation Operation Records, Resource Request Records, and
+     * Center Issue Records.
+     */
+    public function buildExternalGeneralReport(
+        Request $request,
+        string $eventId = 'all',
+        ?string $centerId = null,
+        ?string $startDate = null,
+        ?string $endDate = null
+    ): array {
+        [$normStart, $normEnd] = AnalyticsDateRange::normalize($startDate, $endDate);
+
+        $summary           = $this->evacuationMetrics->getSummaryKPIs($eventId, $centerId, $normStart, $normEnd);
+        $demographics      = $this->demographicMetrics->getDemographics($eventId, $centerId, $normStart, $normEnd);
+        $centerPerformance = $this->evacuationMetrics->getCenterPerformance($eventId, $centerId, $normStart, $normEnd)->values()->all();
+
+        $evacuationOperations = $this->getEvacuationOperationRecords($request);
+        $resourceRequests     = $this->getResourceRequestRecords($request);
+        $centerIssues         = $this->getCenterIssueRecords($request);
+
+        $summary['total_evacuation_operations'] = count($evacuationOperations);
+        $summary['total_resource_requests']     = count($resourceRequests);
+        $summary['total_center_issues']         = count($centerIssues);
+
+        return [
+            'summary'               => $summary,
+            'demographics'          => $demographics,
+            'center_performance'    => $centerPerformance,
+            'evacuation_operations' => $evacuationOperations,
+            'resource_requests'     => $resourceRequests,
+            'center_issues'         => $centerIssues,
+        ];
+    }
+
+    /**
+     * Return individual household evacuation operation records matching the active filters.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getEvacuationOperationRecords(Request $request): array
+    {
+        $query = EvacuationRecord::with([
+            'household.address.barangay.city.province',
+            'household.address.purok',
+            'household.address.sitio',
+            'unitAllocations.unit',
+            'event',
+            'center',
+            'status',
+            'verifier',
+        ]);
+
+        $this->applyFilters($request, $query);
+        $records = $query->latest('verified_at')->latest('created_at')->get();
+
+        return $records->map(function ($record) {
+            $hh       = $record->household;
+            $unit     = $record->unitAllocations->first();
+            $statusId = (int) $record->household_status_id;
+
+            $statusLabel = match ($statusId) {
+                HouseholdStatus::EVACUATED   => 'Evacuated',
+                HouseholdStatus::CHECKED_OUT => 'Returned',
+                default                      => $record->status?->status_label ?? 'Recorded',
+            };
+
+            return [
+                'evacuation_id'     => $record->evacuation_id,
+                'event'             => $record->event?->name ?? 'General',
+                'household_id'      => $record->household_id,
+                'household_name'    => $hh?->household_name ?? 'Unknown Household',
+                'evacuation_center' => $record->center?->name ?? 'Unassigned',
+                'unit_room'         => $unit?->unit?->name ?? 'Unassigned',
+                'evacuated_count'   => (int) ($record->evacuated_count ?? 0),
+                'status'            => $statusLabel,
+                'method'            => $record->method ?? 'manual',
+                'contact_number'    => $hh?->contact_number ?? '',
+                'home_address'      => $hh?->address ? $hh->address->full_address : '',
+                'verified_by'       => $record->verifier?->name ?? '',
+                'date_admitted'     => $record->verified_at?->format('Y-m-d H:i')
+                                        ?? $record->created_at?->format('Y-m-d H:i')
+                                        ?? '',
+                'date_updated'      => $record->updated_at?->format('Y-m-d H:i') ?? '',
+            ];
+        })->values()->all();
+    }
+
+    /**
+     * Return individual resource request records matching the active filters.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getResourceRequestRecords(Request $request): array
+    {
+        $query = ResourceRequest::with(['center', 'requester', 'handler', 'status']);
+        $this->applyCenterScopedFilter($request, $query);
+        $this->applyDateWindow($request, $query, 'created_at', true);
+
+        return $query->latest()->get()->map(function ($item) {
+            return [
+                'request_id'        => $item->request_id,
+                'evacuation_center' => $item->center?->name ?? '',
+                'resource_type'     => $item->resource_type ?? '',
+                'quantity'          => (int) ($item->quantity ?? 0),
+                'description'       => $item->description ?? '',
+                'status'            => $item->status?->status_label ?? 'Pending',
+                'requested_by'      => $item->requester?->name ?? '',
+                'handled_by'        => $item->handler?->name ?? '',
+                'date_requested'    => $item->created_at?->format('Y-m-d H:i') ?? '',
+                'date_updated'      => $item->updated_at?->format('Y-m-d H:i') ?? '',
+            ];
+        })->values()->all();
+    }
+
+    /**
+     * Return individual center issue report records matching the active filters.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getCenterIssueRecords(Request $request): array
+    {
+        $query = CenterIssueReport::with(['center', 'reporter', 'handler', 'category', 'severityLevel', 'status']);
+        $this->applyCenterScopedFilter($request, $query);
+        $this->applyDateWindow($request, $query, 'created_at', true);
+
+        return $query->latest()->get()->map(function ($item) {
+            $severityFallback = match ((int) $item->severity_id) {
+                1       => 'Low',
+                2       => 'Medium',
+                3       => 'High',
+                4       => 'Critical',
+                default => 'Unspecified',
+            };
+
+            return [
+                'report_id'         => $item->report_id,
+                'evacuation_center' => $item->center?->name ?? '',
+                'category'          => $item->category?->category_label ?? '',
+                'title'             => $item->title ?? '',
+                'description'       => $item->description ?? '',
+                'severity'          => $item->severityLevel?->severity_label ?? $severityFallback,
+                'status'            => $item->status?->status_label ?? '',
+                'reported_by'       => $item->reporter?->name ?? '',
+                'handled_by'        => $item->handler?->name ?? '',
+                'date_reported'     => $item->created_at?->format('Y-m-d H:i') ?? '',
+                'date_updated'      => $item->updated_at?->format('Y-m-d H:i') ?? '',
+            ];
+        })->values()->all();
+    }
     public function buildReport(string $reportType, Request $request): ExportReportPayload
     {
         return match (strtolower($reportType)) {

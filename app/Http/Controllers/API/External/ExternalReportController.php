@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\API\External;
 
 use App\Domains\Analytics\Services\AnalyticsExportService;
-use App\Domains\Analytics\Services\LiveAnalyticsService;
 use App\Domains\Analytics\Support\AnalyticsDateRange;
 use App\Domains\Analytics\Support\ExportResponseRenderer;
 use App\Domains\EvacuationEvents\Models\DisasterEvent;
@@ -19,7 +18,6 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class ExternalReportController extends Controller
 {
     public function __construct(
-        private LiveAnalyticsService $analyticsService,
         private AnalyticsExportService $exportService,
         private ExportResponseRenderer $renderer,
     ) {}
@@ -64,6 +62,14 @@ class ExternalReportController extends Controller
         }
 
         if (in_array($reportType, ['general', 'all'], true)) {
+            $generalReport = $this->exportService->buildExternalGeneralReport(
+                $request,
+                $eventId,
+                $centerId,
+                $startDate,
+                $endDate
+            );
+
             return response()->json([
                 'status'      => 'success',
                 'report_type' => 'general',
@@ -77,12 +83,7 @@ class ExternalReportController extends Controller
                     'generated_at' => now()->toIso8601String(),
                     'generated_by' => 'External System API',
                 ],
-                'data' => $this->analyticsService->getDashboardAnalytics(
-                    $eventId,
-                    $centerId,
-                    $startDate,
-                    $endDate
-                ),
+                'data' => $generalReport,
             ], 200);
         }
 
@@ -104,7 +105,8 @@ class ExternalReportController extends Controller
         ?string $endDate
     ): JsonResponse {
         if (in_array($reportType, ['general', 'all'], true)) {
-            $analytics = $this->analyticsService->getDashboardAnalytics(
+            $generalReport = $this->exportService->buildExternalGeneralReport(
+                $request,
                 $eventId,
                 $centerId,
                 $startDate,
@@ -112,9 +114,9 @@ class ExternalReportController extends Controller
             );
 
             $pdfBinary = $this->renderer->renderViewToPdfBinary('exports.general', [
-                'title'     => 'General Evacuation & Analytics Summary Report',
+                'title'     => 'General Evacuation Operations, Resources & Issues Report',
                 'meta'      => $this->exportService->getFilterMeta($request),
-                'analytics' => $analytics,
+                'analytics' => $generalReport,
             ]);
         } else {
             $payload   = $this->exportService->buildReport($reportType, $request);

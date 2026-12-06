@@ -6,7 +6,7 @@
         width: 100%;
         border-collapse: separate;
         border-spacing: 8px 0;
-        margin: 0 -8px 14px -8px;
+        margin: 0 -8px 12px -8px;
     }
     .kpi-cell {
         width: 25%;
@@ -31,6 +31,11 @@
         font-size: 18px;
         font-weight: bold;
         color: #0f172a;
+        margin-top: 2px;
+    }
+    .kpi-sub {
+        font-size: 8px;
+        color: #64748b;
         margin-top: 2px;
     }
     .section-heading {
@@ -84,18 +89,31 @@
         font-weight: bold;
         color: #0f172a;
     }
+    .badge-info {
+        background-color: #dbeafe;
+        color: #1d4ed8;
+    }
+    .badge-neutral {
+        background-color: #e2e8f0;
+        color: #334155;
+    }
+    .desc-cell {
+        max-width: 220px;
+        word-wrap: break-word;
+    }
 </style>
 
 @php
-    $summary = $analytics['summary'] ?? [];
-    $demographics = $analytics['demographics'] ?? [];
-    $genderList = $demographics['gender'] ?? [];
-    $ageGroups = $demographics['age_groups'] ?? [];
-    $vulnerableGroups = $demographics['vulnerable_groups'] ?? [];
-    $centers = $analytics['center_performance'] ?? [];
-    $resourceMetrics = $analytics['resource_requests'] ?? [];
-    $issueMetrics = $analytics['center_issues'] ?? [];
-    $totalIndividuals = (int) ($summary['total_individuals'] ?? 0);
+    $summary              = $analytics['summary'] ?? [];
+    $demographics         = $analytics['demographics'] ?? [];
+    $genderList           = $demographics['gender'] ?? [];
+    $ageGroups            = $demographics['age_groups'] ?? [];
+    $vulnerableGroups     = $demographics['vulnerable_groups'] ?? [];
+    $centers              = $analytics['center_performance'] ?? [];
+    $evacuationOperations = $analytics['evacuation_operations'] ?? [];
+    $resourceRequests     = $analytics['resource_requests'] ?? [];
+    $centerIssues         = $analytics['center_issues'] ?? [];
+    $totalIndividuals     = (int) ($summary['total_individuals'] ?? 0);
 @endphp
 
 {{-- 1. Executive Summary KPIs --}}
@@ -104,18 +122,22 @@
         <td class="kpi-cell">
             <div class="kpi-label">Evacuated Families</div>
             <div class="kpi-val">{{ number_format((int) ($summary['total_households'] ?? 0)) }}</div>
+            <div class="kpi-sub">{{ number_format(count($evacuationOperations)) }} total operation records</div>
         </td>
         <td class="kpi-cell kpi-cell-green">
             <div class="kpi-label">Evacuated Individuals</div>
             <div class="kpi-val">{{ number_format($totalIndividuals) }}</div>
+            <div class="kpi-sub">{{ number_format((int) ($summary['active_centers'] ?? 0)) }} active centers ({{ number_format((float) ($summary['avg_occupancy_pct'] ?? 0), 1) }}% avg. occ.)</div>
         </td>
         <td class="kpi-cell kpi-cell-indigo">
-            <div class="kpi-label">Active Evacuation Centers</div>
-            <div class="kpi-val">{{ number_format((int) ($summary['active_centers'] ?? 0)) }}</div>
+            <div class="kpi-label">Resource Requests</div>
+            <div class="kpi-val">{{ number_format(count($resourceRequests)) }}</div>
+            <div class="kpi-sub">Logistics &amp; relief supply requests</div>
         </td>
         <td class="kpi-cell kpi-cell-amber">
-            <div class="kpi-label">Avg. Occupancy Rate</div>
-            <div class="kpi-val">{{ number_format((float) ($summary['avg_occupancy_pct'] ?? 0), 1) }}%</div>
+            <div class="kpi-label">Center Issue Reports</div>
+            <div class="kpi-val">{{ number_format(count($centerIssues)) }}</div>
+            <div class="kpi-sub">Facility, health &amp; safety reports</div>
         </td>
     </tr>
 </table>
@@ -212,7 +234,7 @@
         </tr>
         @empty
         <tr>
-            <td colspan="6" class="text-center" style="padding: 14px; color: #94a3b8;">
+            <td colspan="6" class="text-center" style="padding: 12px; color: #94a3b8;">
                 No evacuation center occupancy records found for the selected scope.
             </td>
         </tr>
@@ -220,60 +242,171 @@
     </tbody>
 </table>
 
-{{-- 4. Resource Requests & Center Issues --}}
-<div class="section-heading">Logistics &amp; Facility Condition Summary</div>
-<table class="grid-table">
-    <tr>
-        <td class="grid-col" style="width: 50%;">
-            <h4>Resource Requests Status</h4>
-            <table class="mini-table">
-                @forelse(($resourceMetrics['status_distribution'] ?? []) as $rs)
-                <tr>
-                    <td class="mini-label">{{ $rs['status_label'] ?? 'Unknown' }}</td>
-                    <td class="mini-val">{{ number_format((int) ($rs['count'] ?? 0)) }}</td>
-                </tr>
-                @empty
-                <tr><td colspan="2" style="color: #94a3b8;">No resource requests recorded for this period.</td></tr>
-                @endforelse
-            </table>
+{{-- 4. Household Evacuation Operation Records --}}
+<div class="section-heading">Household Evacuation Operations ({{ count($evacuationOperations) }} Records)</div>
+<table class="data-table" style="margin-top: 4px;">
+    <thead>
+        <tr>
+            <th style="width: 4%;">#</th>
+            <th>Disaster Event</th>
+            <th>Household ID</th>
+            <th>Household / Family Name</th>
+            <th>Evacuation Center</th>
+            <th>Unit / Room</th>
+            <th class="text-right">Headcount</th>
+            <th>Status</th>
+            <th>Verified By</th>
+            <th>Date Admitted</th>
+        </tr>
+    </thead>
+    <tbody>
+        @forelse($evacuationOperations as $idx => $op)
+        @php
+            $opStatus = strtolower((string) ($op['status'] ?? ''));
+        @endphp
+        <tr>
+            <td>{{ $idx + 1 }}</td>
+            <td>{{ $op['event'] ?? '—' }}</td>
+            <td class="font-bold">{{ $op['household_id'] ?? '—' }}</td>
+            <td class="font-bold">{{ $op['household_name'] ?? '—' }}</td>
+            <td>{{ $op['evacuation_center'] ?? '—' }}</td>
+            <td>{{ $op['unit_room'] ?? 'Unassigned' }}</td>
+            <td class="text-right font-bold">{{ number_format((int) ($op['evacuated_count'] ?? 0)) }}</td>
+            <td>
+                @if($opStatus === 'evacuated')
+                    <span class="badge badge-info">EVACUATED</span>
+                @elseif($opStatus === 'returned')
+                    <span class="badge badge-optimal">RETURNED</span>
+                @else
+                    <span class="badge badge-neutral">{{ strtoupper((string) ($op['status'] ?? 'RECORDED')) }}</span>
+                @endif
+            </td>
+            <td>{{ ($op['verified_by'] ?? '') !== '' ? $op['verified_by'] : '—' }}</td>
+            <td>{{ ($op['date_admitted'] ?? '') !== '' ? $op['date_admitted'] : '—' }}</td>
+        </tr>
+        @empty
+        <tr>
+            <td colspan="10" class="text-center" style="padding: 12px; color: #94a3b8;">
+                No household evacuation operation records found for the selected scope.
+            </td>
+        </tr>
+        @endforelse
+    </tbody>
+</table>
 
-            @if(count($resourceMetrics['top_types'] ?? []) > 0)
-            <h4 style="margin-top: 10px;">Top Requested Supplies</h4>
-            <table class="mini-table">
-                @foreach($resourceMetrics['top_types'] as $rt)
-                <tr>
-                    <td class="mini-label">{{ $rt['type'] ?? 'General' }}</td>
-                    <td class="mini-val">{{ number_format((int) ($rt['count'] ?? 0)) }} reqs (Qty: {{ number_format((int) ($rt['total_quantity'] ?? 0)) }})</td>
-                </tr>
-                @endforeach
-            </table>
-            @endif
-        </td>
-        <td class="grid-col" style="width: 50%;">
-            <h4>Center Issue Reports Status</h4>
-            <table class="mini-table">
-                @forelse(($issueMetrics['status_distribution'] ?? []) as $is)
-                <tr>
-                    <td class="mini-label">{{ $is['status_label'] ?? 'Unknown' }}</td>
-                    <td class="mini-val">{{ number_format((int) ($is['count'] ?? 0)) }}</td>
-                </tr>
-                @empty
-                <tr><td colspan="2" style="color: #94a3b8;">No center issue reports recorded for this period.</td></tr>
-                @endforelse
-            </table>
+{{-- 5. Resource Requests Records --}}
+<div class="section-heading">Resource Requests ({{ count($resourceRequests) }} Records)</div>
+<table class="data-table" style="margin-top: 4px;">
+    <thead>
+        <tr>
+            <th>Request ID</th>
+            <th>Evacuation Center</th>
+            <th>Resource Type</th>
+            <th class="text-right">Qty</th>
+            <th>Description</th>
+            <th>Status</th>
+            <th>Requested By</th>
+            <th>Handled By</th>
+            <th>Date Requested</th>
+        </tr>
+    </thead>
+    <tbody>
+        @forelse($resourceRequests as $req)
+        @php
+            $reqStatus = strtolower((string) ($req['status'] ?? 'pending'));
+        @endphp
+        <tr>
+            <td class="font-bold">{{ $req['request_id'] ?? '—' }}</td>
+            <td>{{ $req['evacuation_center'] ?? '—' }}</td>
+            <td class="font-bold">{{ $req['resource_type'] ?? '—' }}</td>
+            <td class="text-right font-bold">{{ number_format((int) ($req['quantity'] ?? 0)) }}</td>
+            <td class="desc-cell">{{ ($req['description'] ?? '') !== '' ? $req['description'] : '—' }}</td>
+            <td>
+                @if(str_contains($reqStatus, 'fulfilled') || str_contains($reqStatus, 'delivered') || str_contains($reqStatus, 'approved'))
+                    <span class="badge badge-optimal">{{ strtoupper((string) ($req['status'] ?? '')) }}</span>
+                @elseif(str_contains($reqStatus, 'pending'))
+                    <span class="badge badge-warning">{{ strtoupper((string) ($req['status'] ?? '')) }}</span>
+                @elseif(str_contains($reqStatus, 'reject') || str_contains($reqStatus, 'cancel'))
+                    <span class="badge badge-critical">{{ strtoupper((string) ($req['status'] ?? '')) }}</span>
+                @else
+                    <span class="badge badge-neutral">{{ strtoupper((string) ($req['status'] ?? 'PENDING')) }}</span>
+                @endif
+            </td>
+            <td>{{ ($req['requested_by'] ?? '') !== '' ? $req['requested_by'] : '—' }}</td>
+            <td>{{ ($req['handled_by'] ?? '') !== '' ? $req['handled_by'] : '—' }}</td>
+            <td>{{ ($req['date_requested'] ?? '') !== '' ? $req['date_requested'] : '—' }}</td>
+        </tr>
+        @empty
+        <tr>
+            <td colspan="9" class="text-center" style="padding: 12px; color: #94a3b8;">
+                No resource request records found for the selected scope.
+            </td>
+        </tr>
+        @endforelse
+    </tbody>
+</table>
 
-            @if(count($issueMetrics['severity_distribution'] ?? []) > 0)
-            <h4 style="margin-top: 10px;">Issue Severity Breakdown</h4>
-            <table class="mini-table">
-                @foreach($issueMetrics['severity_distribution'] as $sv)
-                <tr>
-                    <td class="mini-label">{{ $sv['severity_label'] ?? 'Unknown' }}</td>
-                    <td class="mini-val">{{ number_format((int) ($sv['count'] ?? 0)) }}</td>
-                </tr>
-                @endforeach
-            </table>
-            @endif
-        </td>
-    </tr>
+{{-- 6. Center Issue Reports Records --}}
+<div class="section-heading">Center Issue Reports ({{ count($centerIssues) }} Records)</div>
+<table class="data-table" style="margin-top: 4px;">
+    <thead>
+        <tr>
+            <th>Report ID</th>
+            <th>Evacuation Center</th>
+            <th>Category</th>
+            <th>Title &amp; Description</th>
+            <th>Severity</th>
+            <th>Status</th>
+            <th>Reported By</th>
+            <th>Handled By</th>
+            <th>Date Reported</th>
+        </tr>
+    </thead>
+    <tbody>
+        @forelse($centerIssues as $issue)
+        @php
+            $issueStatus = strtolower((string) ($issue['status'] ?? ''));
+            $issueSev    = strtolower((string) ($issue['severity'] ?? ''));
+        @endphp
+        <tr>
+            <td class="font-bold">{{ $issue['report_id'] ?? '—' }}</td>
+            <td>{{ $issue['evacuation_center'] ?? '—' }}</td>
+            <td>{{ ($issue['category'] ?? '') !== '' ? $issue['category'] : '—' }}</td>
+            <td class="desc-cell">
+                <div class="font-bold">{{ $issue['title'] ?? '—' }}</div>
+                @if(!empty($issue['description']))
+                    <div style="color: #64748b; font-size: 8px; margin-top: 2px;">{{ $issue['description'] }}</div>
+                @endif
+            </td>
+            <td>
+                @if(in_array($issueSev, ['critical', 'high'], true))
+                    <span class="badge badge-critical">{{ strtoupper((string) ($issue['severity'] ?? '')) }}</span>
+                @elseif($issueSev === 'medium')
+                    <span class="badge badge-warning">{{ strtoupper((string) ($issue['severity'] ?? '')) }}</span>
+                @else
+                    <span class="badge badge-neutral">{{ strtoupper((string) ($issue['severity'] ?? 'UNSPECIFIED')) }}</span>
+                @endif
+            </td>
+            <td>
+                @if(in_array($issueStatus, ['resolved', 'closed'], true))
+                    <span class="badge badge-optimal">{{ strtoupper((string) ($issue['status'] ?? '')) }}</span>
+                @elseif(str_contains($issueStatus, 'progress'))
+                    <span class="badge badge-info">{{ strtoupper((string) ($issue['status'] ?? '')) }}</span>
+                @else
+                    <span class="badge badge-warning">{{ strtoupper((string) ($issue['status'] ?? 'OPEN')) }}</span>
+                @endif
+            </td>
+            <td>{{ ($issue['reported_by'] ?? '') !== '' ? $issue['reported_by'] : '—' }}</td>
+            <td>{{ ($issue['handled_by'] ?? '') !== '' ? $issue['handled_by'] : '—' }}</td>
+            <td>{{ ($issue['date_reported'] ?? '') !== '' ? $issue['date_reported'] : '—' }}</td>
+        </tr>
+        @empty
+        <tr>
+            <td colspan="9" class="text-center" style="padding: 12px; color: #94a3b8;">
+                No center issue report records found for the selected scope.
+            </td>
+        </tr>
+        @endforelse
+    </tbody>
 </table>
 @endsection
