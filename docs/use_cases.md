@@ -148,6 +148,10 @@ The use case narratives below detail the step-by-step interactions between the *
 
 ---
 
+### Use Case Narrative 01: Login
+
+The purpose of this use case is to allow authorized barangay staff to securely log in to the EvaTrack system using their official credentials. Doing this grants each actor access to their designated role-based workspace and provides OTP-based password recovery when needed.
+
 *Table 1: Login Use Case Narrative*
 
 <table>
@@ -207,6 +211,10 @@ The use case narratives below detail the step-by-step interactions between the *
 </table>
 
 ---
+
+### Use Case Narrative 02: User Management
+
+The purpose of this use case is to allow Super Admins and Evacuation Admins to oversee staff accounts, assign personnel to evacuation centers, and archive or restore user accounts without deleting records. Doing this ensures proper access control, clear center stationing, and preserved audit trails across disaster operations.
 
 *Table 2: User Management Use Case Narrative*
 
@@ -268,6 +276,10 @@ The use case narratives below detail the step-by-step interactions between the *
 
 ---
 
+### Use Case Narrative 03: Dashboard
+
+The purpose of this use case is to provide Evacuation Admins and Evacuation Personnel with a real-time operational overview of active disaster events, shelter occupancy, and ongoing center activities. Doing this helps barangay staff monitor shelter capacity and respond promptly to urgent evacuation needs.
+
 *Table 3: Dashboard Use Case Narrative*
 
 <table>
@@ -323,6 +335,10 @@ The use case narratives below detail the step-by-step interactions between the *
 </table>
 
 ---
+
+### Use Case Narrative 04: Evacuation Center & Unit / Room Management
+
+The purpose of this use case is to allow authorized staff to register, update, and enable or disable evacuation centers as well as configure accommodation units and rooms. Doing this keeps shelter capacity records accurate and ensures disabled centers cannot be accidentally accessed or allocated.
 
 *Table 4: Evacuation Center &amp; Unit / Room Management Use Case Narrative*
 
@@ -381,6 +397,10 @@ The use case narratives below detail the step-by-step interactions between the *
 </table>
 
 ---
+
+### Use Case Narrative 05: Household Admission
+
+The purpose of this use case is to allow Evacuation Personnel to verify arriving households via QR code or manual lookup, register unregistered walk-in families, admit evacuees, and assign them to rooms or units. Doing this ensures accurate headcounts, automatic vulnerable-group tracking, and real-time occupancy updates during evacuation and checkout.
 
 *Table 5: Household Admission Use Case Narrative*
 
@@ -442,6 +462,10 @@ The use case narratives below detail the step-by-step interactions between the *
 
 ---
 
+### Use Case Narrative 06: Resource Requests
+
+The purpose of this use case is to allow Evacuation Personnel to submit standardized supply and personnel requests and enable staff and administrators to monitor fulfillment statuses. Doing this coordinates relief logistics smoothly with the ResQperation platform to address shortages at evacuation centers.
+
 *Table 6: Resource Requests Use Case Narrative*
 
 <table>
@@ -497,6 +521,10 @@ The use case narratives below detail the step-by-step interactions between the *
 </table>
 
 ---
+
+### Use Case Narrative 07: Center Issues
+
+The purpose of this use case is to allow Evacuation Personnel and Evacuation Admins to log, track, update, and manage facility, health, or safety incidents occurring inside evacuation centers. Doing this ensures timely intervention, accountability, and safe shelter conditions for displaced families.
 
 *Table 7: Center Issues Use Case Narrative*
 
@@ -556,6 +584,10 @@ The use case narratives below detail the step-by-step interactions between the *
 
 ---
 
+### Use Case Narrative 08: SMS & Push Alerts
+
+The purpose of this use case is to allow Evacuation Admins to compose and broadcast immediate, scheduled, or recurring emergency advisories through cellular SMS and mobile push notifications. Doing this enables barangay officials to reach both online and offline residents quickly during emergencies.
+
 *Table 8: SMS &amp; Push Alerts Use Case Narrative*
 
 <table>
@@ -614,6 +646,10 @@ The use case narratives below detail the step-by-step interactions between the *
 
 ---
 
+### Use Case Narrative 09: Reports & Analytics
+
+The purpose of this use case is to allow Evacuation Admins to filter live evacuation analytics by disaster event, center, and timeframe, and export official JSON and PDF reports. Doing this supports data-driven decision-making and provides standardized evacuation reports for barangay reporting and SafeTrack integration.
+
 *Table 9: Reports &amp; Analytics Use Case Narrative*
 
 <table>
@@ -669,6 +705,10 @@ The use case narratives below detail the step-by-step interactions between the *
 </table>
 
 ---
+
+### Use Case Narrative 10: Public Evacuation Center Portal & Receive Alerts
+
+The purpose of this use case is to allow households and residents to view open evacuation centers and real-time vacancies without logging in, and receive emergency SMS and push alerts on their devices. Doing this helps community members locate safe, available shelters quickly during disaster events.
 
 *Table 10: Public Evacuation Center Portal &amp; Receive Alerts Use Case Narrative*
 
