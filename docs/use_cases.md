@@ -144,183 +144,585 @@ flowchart LR
 
 ## 4. Use Case Narratives
 
-The use case narratives below detail the step-by-step interactions between the **EvaTrack** system and its actors—**Super Admin**, **Evacuation Admin**, **Evacuation Personnel**, and **Household / Resident**—along with its integrations with **SafeTrack** and **ResQperation**. Each narrative specifies the participating actors, description, preconditions, postconditions, and paired **Actor Actions** and **System Responses** starting from **Login**.
+The use case narratives below detail the step-by-step interactions between the **EvaTrack** system and its actors—**Super Admin**, **Evacuation Admin**, **Evacuation Personnel**, and **Household / Resident**—along with its integrations with **SafeTrack** and **ResQperation**. Each narrative follows the standardized single-table format with paired odd-numbered **Actor Actions** (`1, 3, 5, ...`) and even-numbered **System Responses** (`2, 4, 6, ...`), starting from **Login**.
 
 ---
 
-### Table 1: Login
+*Table 1: Login Use Case Narrative*
 
-| Field | Details |
-| :--- | :--- |
-| **Use Case Name** | Login |
-| **Actor(s)** | Super Admin, Evacuation Admin, Evacuation Personnel |
-| **Description** | Allows authorized staff to authenticate into their role-based EvaTrack workspace or recover a forgotten password via OTP. |
-| **Pre-condition** | The user has an active, non-archived account in EvaTrack and is on the Login page. |
-| **Post-condition** | The user is authenticated and redirected to their designated workspace. |
-
-| Actor Actions | System Response |
-| :--- | :--- |
-| 1. Navigate to the Login page and enter User ID and Password, then click **Sign In**. | 2. System validates credentials, checks that the account is active (not archived), issues a secure `HttpOnly` session cookie, and redirects the user to their role workspace (`/user-management` or `/dashboard`). |
-| 3. *(Alternate)* Enter invalid credentials or an archived account's credentials. | 4. System denies access and displays an appropriate error message. |
-| 5. *(Alternate)* Click **Forgot Password**, choose SMS or Email OTP, verify the 6-digit code, and set a new password. | 6. System sends and verifies the OTP, updates the password, revokes prior tokens, and redirects the user back to Sign In. |
-
----
-
-### Table 2: User Management (Archive, Restore & Assign Personnel)
-
-| Field | Details |
-| :--- | :--- |
-| **Use Case Name** | User Management (Archive & Restore User, Assign Personnel) |
-| **Actor(s)** | Super Admin, Evacuation Admin |
-| **Description** | Enables administrators to create accounts (Super Admin), assign personnel to evacuation centers, and archive or restore staff accounts without hard deletion. |
-| **Pre-condition** | The actor is logged in as a Super Admin or Evacuation Admin. |
-| **Post-condition** | Staff account details, center assignments, or archived/restored statuses are updated in the database. |
-
-| Actor Actions | System Response |
-| :--- | :--- |
-| 1. Open **User Management** and view the **Active Personnel** or **Archived** tab. | 2. System displays the corresponding list of staff accounts, roles, and assigned evacuation centers. |
-| 3. *(Super Admin)* Click **Create User**, enter user details and role, and submit. | 4. System validates the inputs, creates the account, and adds it to Active Personnel. |
-| 5. Select a personnel account and assign them to an active evacuation center. | 6. System updates the personnel's center assignment and records the stationing history. |
-| 7. Click **Archive** on an active user or **Restore** on an archived user. | 8. System soft-deletes, relieves active center assignment, and revokes access for archived users, or reactivates restored users. |
-
----
-
-### Table 3: Dashboard
-
-| Field | Details |
-| :--- | :--- |
-| **Use Case Name** | Dashboard |
-| **Actor(s)** | Evacuation Admin, Evacuation Personnel |
-| **Description** | Provides real-time visibility of active disaster events, shelter occupancy, evacuee totals, pending requests, and recent center issues. |
-| **Pre-condition** | The user is logged in as an Evacuation Admin or Evacuation Personnel. |
-| **Post-condition** | Live operational metrics are displayed according to the user's role scope. |
-
-| Actor Actions | System Response |
-| :--- | :--- |
-| 1. Navigate to **Dashboard**. | 2. System loads live KPIs, evacuation center occupancy summaries, active disaster event status, and recent operational activity. |
-| 3. Filter or select an evacuation center or metric card. | 4. System updates the view or navigates to the corresponding management module. |
-
----
-
-### Table 4: Evacuation Center & Unit / Room Management
-
-| Field | Details |
-| :--- | :--- |
-| **Use Case Name** | Evacuation Center Management & Unit / Room Management |
-| **Actor(s)** | Evacuation Admin, Evacuation Personnel |
-| **Description** | Allows admins to create, update, and enable/disable evacuation centers, and allows staff to manage accommodation units/rooms and capacities. |
-| **Pre-condition** | The actor is logged in with admin or assigned personnel privileges. |
-| **Post-condition** | Evacuation center profiles, statuses, and room/unit capacities are saved. |
-
-| Actor Actions | System Response |
-| :--- | :--- |
-| 1. Open **Evacuation Centers** and click **Add Center** or select an existing center to edit. | 2. System validates center details (name, location, capacity) and saves the record. |
-| 3. Toggle a center's status between **Active** and **Disabled**. | 4. System updates the center status and locks detail access while disabled. |
-| 5. Open **Unit / Room Management** inside an active center to add, edit, or toggle rooms/tents. | 6. System saves unit capacity and updates available room slots in real time. |
+<table>
+  <tr>
+    <td colspan="2"><b>Use Case Name:</b> Login</td>
+  </tr>
+  <tr>
+    <td colspan="2"><b>Actor(s):</b> Super Admin, Evacuation Admin, Evacuation Personnel.</td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Purpose</b><br/>
+      &#9744; Authenticates authorized personnel into their role-based EvaTrack workspace and supports OTP password recovery.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Overview</b><br/>
+      &#9744; The user signs in using their User ID and Password or resets a forgotten password via SMS or Email OTP.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Pre-condition</b><br/>
+      &#9744; The user must have an active, non-archived account in EvaTrack and be on the Login page.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Post-condition</b><br/>
+      &#9744; The user is authenticated and redirected to their designated workspace.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2"><b>Flow of Events</b></td>
+  </tr>
+  <tr>
+    <th>Actor Actions</th>
+    <th>System Response</th>
+  </tr>
+  <tr>
+    <td>
+      1. Enter User ID and Password.<br/>
+      3. Click the "Sign In" button.<br/>
+      5. Enter invalid or archived account credentials.<br/>
+      7. Click "Forgot Password", choose SMS or Email OTP, and enter the 6-digit code.<br/>
+      9. Enter and confirm a new password.
+    </td>
+    <td>
+      2. The system will accept the credentials in the login form.<br/>
+      4. The system will verify credentials, issue a secure session cookie, and redirect to the role workspace.<br/>
+      6. The system will deny login and display an invalid or archived account error message.<br/>
+      8. The system will send the 6-digit OTP via SMS or Email and verify the submitted code.<br/>
+      10. The system will update the password, revoke old tokens, and redirect to the Login page.
+    </td>
+  </tr>
+</table>
 
 ---
 
-### Table 5: Household Admission
+*Table 2: User Management Use Case Narrative*
 
-| Field | Details |
-| :--- | :--- |
-| **Use Case Name** | Household Admission (Scan QR, Manual Entry, Admit Unregistered Households, Assign Household) |
-| **Actor(s)** | Evacuation Personnel |
-| **Description** | Enables personnel to verify arriving households via QR code or manual lookup, register walk-in unregistered households, admit members, and assign them to units/rooms. |
-| **Pre-condition** | Evacuation Personnel is logged in, assigned to an active center, and a disaster event is active. |
-| **Post-condition** | The household is recorded as **Evacuated**, center/unit occupancy increments automatically, and room allocation is saved. |
-
-| Actor Actions | System Response |
-| :--- | :--- |
-| 1. Open **Household Admission** and choose **Scan QR**, **Manual Entry**, or **Admit Unregistered Household**. | 2. System retrieves the matching SafeTrack household roster (or displays the walk-in registration modal with automatic Child `< 18` / Senior `60+` vulnerability tagging and Male → Pregnant validation). |
-| 3. Confirm arriving family members and click **Admit Household**. | 4. System creates the evacuation record, marks members as **Evacuated**, and updates center occupancy. |
-| 5. Assign the admitted household to an available unit/room (or process **Checkout** upon departure). | 6. System links the household to the selected unit (or marks them **Returned** and frees capacity). |
-
----
-
-### Table 6: Resource Requests
-
-| Field | Details |
-| :--- | :--- |
-| **Use Case Name** | Resource Requests (View & Create Resource Request) |
-| **Actor(s)** | Evacuation Personnel, Evacuation Admin |
-| **Description** | Allows personnel to submit normalized supply/personnel requests and enables personnel and admins to monitor request statuses synced with ResQperation. |
-| **Pre-condition** | The user is logged in as Evacuation Personnel or Evacuation Admin. |
-| **Post-condition** | The resource request is persisted and visible for monitoring and ResQperation fulfillment. |
-
-| Actor Actions | System Response |
-| :--- | :--- |
-| 1. Navigate to **Resource Requests** to view existing requests. | 2. System displays requests with normalized resource type, quantity, evacuation center, and current status. |
-| 3. *(Personnel)* Click **Create Resource Request**, select resource type, enter quantity and notes, and submit. | 4. System validates and saves the request with **Pending** status and makes it visible to admins and ResQperation. |
-
----
-
-### Table 7: Center Issues
-
-| Field | Details |
-| :--- | :--- |
-| **Use Case Name** | Center Issues (View, Create & Update, Delete Center Issue Status) |
-| **Actor(s)** | Evacuation Personnel, Evacuation Admin |
-| **Description** | Enables staff to report facility, health, or safety incidents inside centers, track resolution progress, and manage issue records. |
-| **Pre-condition** | The user is logged in as Evacuation Personnel or Evacuation Admin. |
-| **Post-condition** | Center issue reports and statuses are created, updated, or removed in the database. |
-
-| Actor Actions | System Response |
-| :--- | :--- |
-| 1. Navigate to **Center Issues** to view reported incidents. | 2. System displays issues grouped by status, category, and severity. |
-| 3. Click **Create Issue**, fill in category, title, description, severity, and optional attachments, then submit. | 4. System saves the issue report and notifies relevant staff. |
-| 5. Update an issue's status (Open, In Progress, Resolved, Closed) or delete a report. | 6. System updates or removes the issue record and refreshes the view. |
-
----
-
-### Table 8: SMS & Push Alerts
-
-| Field | Details |
-| :--- | :--- |
-| **Use Case Name** | SMS & Push Alerts (Send SMS Alerts, Send Push Alert) |
-| **Actor(s)** | Evacuation Admin |
-| **Description** | Allows admins to compose and broadcast immediate, scheduled, or recurring emergency alerts via SMS (TextBee) and Push Notifications (OneSignal). |
-| **Pre-condition** | The actor is logged in as an Evacuation Admin. |
-| **Post-condition** | Alerts are dispatched to target households and delivery logs are recorded. |
-
-| Actor Actions | System Response |
-| :--- | :--- |
-| 1. Open **Alerts / Broadcasts** and click **Create Alert**. | 2. System displays the alert composer with target audience, channel toggles (SMS / Push), and scheduling options. |
-| 3. Enter the message, choose target audience and channels, configure immediate or scheduled delivery, and click **Confirm & Broadcast**. | 4. System resolves target recipients, dispatches alerts via TextBee (SMS) and OneSignal (Push), and logs delivery statuses. |
+<table>
+  <tr>
+    <td colspan="2"><b>Use Case Name:</b> User Management (Archive &amp; Restore User, Assign Personnel)</td>
+  </tr>
+  <tr>
+    <td colspan="2"><b>Actor(s):</b> Super Admin, Evacuation Admin.</td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Purpose</b><br/>
+      &#9744; Enables administrators to create accounts, assign personnel to centers, and archive or restore user accounts non-destructively.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Overview</b><br/>
+      &#9744; Administrators manage active and archived staff accounts and station personnel at active evacuation centers.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Pre-condition</b><br/>
+      &#9744; The user must be authenticated as a Super Admin or Evacuation Admin.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Post-condition</b><br/>
+      &#9744; Staff accounts, center assignments, or archive/restore statuses are saved in the database.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2"><b>Flow of Events</b></td>
+  </tr>
+  <tr>
+    <th>Actor Actions</th>
+    <th>System Response</th>
+  </tr>
+  <tr>
+    <td>
+      1. Open User Management and select the "Active Personnel" or "Archived" tab.<br/>
+      3. Click "Create User" (Super Admin), fill in account details, and submit.<br/>
+      5. Select a personnel account and assign an evacuation center.<br/>
+      7. Click "Archive" on an active user.<br/>
+      9. Click "Restore" on an archived user.
+    </td>
+    <td>
+      2. The system will display the list of active or archived staff accounts.<br/>
+      4. The system will validate the inputs, create the account, and update the personnel list.<br/>
+      6. The system will update the personnel's assigned center and log the assignment.<br/>
+      8. The system will soft-delete the account, relieve active center assignment, and revoke access tokens.<br/>
+      10. The system will reactivate the account and move it back to Active Personnel.
+    </td>
+  </tr>
+</table>
 
 ---
 
-### Table 9: Reports & Analytics
+*Table 3: Dashboard Use Case Narrative*
 
-| Field | Details |
-| :--- | :--- |
-| **Use Case Name** | Reports & Analytics |
-| **Actor(s)** | Evacuation Admin |
-| **Description** | Generates event- and center-scoped evacuation analytics, demographics, resource/issue summaries, broadcast performance, and exportable JSON/PDF reports (including SafeTrack's External Report API). |
-| **Pre-condition** | The actor is logged in as an Evacuation Admin (or SafeTrack authenticates with a valid external API key). |
-| **Post-condition** | Filtered analytics are displayed on screen or exported as official PDF/JSON reports. |
-
-| Actor Actions | System Response |
-| :--- | :--- |
-| 1. Open **Reports & Analytics** and select Disaster Event, Evacuation Center, and Time Range filters. | 2. System computes and displays live KPIs, demographics, center utilization, resource requests, center issues, and broadcast delivery metrics. |
-| 3. Click **Export PDF** on any report (DROMIC Master List, Demographics, Utilization, Vulnerable Groups, Resources, or Issues). | 4. System compiles the filtered dataset and downloads the formatted official PDF report. |
+<table>
+  <tr>
+    <td colspan="2"><b>Use Case Name:</b> Dashboard</td>
+  </tr>
+  <tr>
+    <td colspan="2"><b>Actor(s):</b> Evacuation Admin, Evacuation Personnel.</td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Purpose</b><br/>
+      &#9744; Displays real-time evacuation KPIs, shelter occupancy, active disaster events, and operational alerts.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Overview</b><br/>
+      &#9744; The user monitors live shelter capacity, evacuated counts, and pending operational items.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Pre-condition</b><br/>
+      &#9744; The user must be authenticated as an Evacuation Admin or Evacuation Personnel.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Post-condition</b><br/>
+      &#9744; Live role-scoped dashboard metrics are displayed to the user.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2"><b>Flow of Events</b></td>
+  </tr>
+  <tr>
+    <th>Actor Actions</th>
+    <th>System Response</th>
+  </tr>
+  <tr>
+    <td>
+      1. Navigate to the Dashboard.<br/>
+      3. Select a center card or filter option.<br/>
+      5. Click a quick-action or operational summary link.
+    </td>
+    <td>
+      2. The system will fetch and render live KPIs, active event status, and center occupancy.<br/>
+      4. The system will update the displayed metrics for the selected scope.<br/>
+      6. The system will navigate to the corresponding management module.
+    </td>
+  </tr>
+</table>
 
 ---
 
-### Table 10: Public Evacuation Center Portal & Receive Alerts
+*Table 4: Evacuation Center &amp; Unit / Room Management Use Case Narrative*
 
-| Field | Details |
-| :--- | :--- |
-| **Use Case Name** | Public Evacuation Center Portal & Receive SMS & Push Alerts |
-| **Actor(s)** | Household / Resident |
-| **Description** | Allows residents to check open evacuation centers and real-time vacancies without logging in, and receive emergency SMS and push notifications. |
-| **Pre-condition** | The resident accesses the public portal URL or has a registered mobile number / push-enabled device. |
-| **Post-condition** | The resident views live shelter locations/availability and receives timely disaster advisories. |
+<table>
+  <tr>
+    <td colspan="2"><b>Use Case Name:</b> Evacuation Center Management &amp; Unit / Room Management</td>
+  </tr>
+  <tr>
+    <td colspan="2"><b>Actor(s):</b> Evacuation Admin, Evacuation Personnel.</td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Purpose</b><br/>
+      &#9744; Manages evacuation center profiles, operational statuses, and accommodation unit/room capacities.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Overview</b><br/>
+      &#9744; Administrators manage evacuation centers while staff configure rooms/units and toggle active or disabled status.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Pre-condition</b><br/>
+      &#9744; The user must be authenticated as an Evacuation Admin or assigned Evacuation Personnel.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Post-condition</b><br/>
+      &#9744; Evacuation center details, operational statuses, and unit capacities are persisted.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2"><b>Flow of Events</b></td>
+  </tr>
+  <tr>
+    <th>Actor Actions</th>
+    <th>System Response</th>
+  </tr>
+  <tr>
+    <td>
+      1. Open Evacuation Centers and click "Add Center" or "Edit".<br/>
+      3. Toggle a center's status between Active and Disabled.<br/>
+      5. Open Unit / Room Management inside an active center.<br/>
+      7. Add, edit, or toggle an accommodation unit/room and click "Save".
+    </td>
+    <td>
+      2. The system will validate center details (name, location, capacity) and save the record.<br/>
+      4. The system will update the center status and lock detail access while disabled.<br/>
+      6. The system will display all units/rooms along with current occupancy and available slots.<br/>
+      8. The system will save the unit configuration and refresh available shelter capacity.
+    </td>
+  </tr>
+</table>
 
-| Actor Actions | System Response |
-| :--- | :--- |
-| 1. Open the **Public Evacuation Center Portal**. | 2. System displays an interactive map and list of active evacuation centers with real-time occupancy and vacancy indicators. |
-| 3. Receive an emergency advisory on their mobile device. | 4. System delivers the official alert via SMS (TextBee) and/or mobile push notification (OneSignal) containing center details and portal links. |
+---
+
+*Table 5: Household Admission Use Case Narrative*
+
+<table>
+  <tr>
+    <td colspan="2"><b>Use Case Name:</b> Household Admission (Scan QR, Manual Entry, Admit Unregistered Households, Assign Household)</td>
+  </tr>
+  <tr>
+    <td colspan="2"><b>Actor(s):</b> Evacuation Personnel.</td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Purpose</b><br/>
+      &#9744; Verifies arriving households, registers walk-in families, admits evacuees, and allocates them to rooms/units.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Overview</b><br/>
+      &#9744; Personnel admit registered or unregistered households during an active disaster event and assign living spaces.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Pre-condition</b><br/>
+      &#9744; The user must be authenticated as Evacuation Personnel assigned to an active center with an ongoing disaster event.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Post-condition</b><br/>
+      &#9744; The household is marked as Evacuated, occupancy updates automatically, and unit assignment is recorded.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2"><b>Flow of Events</b></td>
+  </tr>
+  <tr>
+    <th>Actor Actions</th>
+    <th>System Response</th>
+  </tr>
+  <tr>
+    <td>
+      1. Select "Scan QR" or "Manual Entry" and search for a household.<br/>
+      3. *(Alternate)* Click "Admit Unregistered Household" and enter family member details.<br/>
+      5. Select arriving family members and click "Admit Household".<br/>
+      7. Select an available unit/room and click "Assign Household".<br/>
+      9. Click "Checkout" when a household departs the center.
+    </td>
+    <td>
+      2. The system will retrieve and display the matching SafeTrack household roster.<br/>
+      4. The system will auto-tag Child (&lt;18) and Senior (60+) vulnerabilities, register the walk-in household, and prepare intake.<br/>
+      6. The system will create the evacuation record, mark members as Evacuated, and increment center occupancy.<br/>
+      8. The system will allocate the household to the selected unit and update remaining room slots.<br/>
+      10. The system will mark the household as Returned, release the unit allocation, and decrement occupancy.
+    </td>
+  </tr>
+</table>
+
+---
+
+*Table 6: Resource Requests Use Case Narrative*
+
+<table>
+  <tr>
+    <td colspan="2"><b>Use Case Name:</b> Resource Requests (View &amp; Create Resource Request)</td>
+  </tr>
+  <tr>
+    <td colspan="2"><b>Actor(s):</b> Evacuation Personnel, Evacuation Admin.</td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Purpose</b><br/>
+      &#9744; Submits standardized supply and personnel requests and tracks fulfillment statuses synced with ResQperation.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Overview</b><br/>
+      &#9744; Personnel create normalized resource requests while both personnel and admins monitor request status updates.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Pre-condition</b><br/>
+      &#9744; The user must be authenticated as Evacuation Personnel or Evacuation Admin.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Post-condition</b><br/>
+      &#9744; The resource request is saved in the shared database for tracking and ResQperation fulfillment.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2"><b>Flow of Events</b></td>
+  </tr>
+  <tr>
+    <th>Actor Actions</th>
+    <th>System Response</th>
+  </tr>
+  <tr>
+    <td>
+      1. Navigate to Resource Requests.<br/>
+      3. Click "Create Resource Request" (Personnel), select a resource type, enter quantity and notes, and submit.<br/>
+      5. Click a request item to view details.
+    </td>
+    <td>
+      2. The system will display all resource requests with center, type, quantity, and current status.<br/>
+      4. The system will validate the request, save it with Pending status, and expose it to admins and ResQperation.<br/>
+      6. The system will display full requisition details and latest fulfillment status.
+    </td>
+  </tr>
+</table>
+
+---
+
+*Table 7: Center Issues Use Case Narrative*
+
+<table>
+  <tr>
+    <td colspan="2"><b>Use Case Name:</b> Center Issues (View, Create &amp; Update, Delete Center Issue Status)</td>
+  </tr>
+  <tr>
+    <td colspan="2"><b>Actor(s):</b> Evacuation Personnel, Evacuation Admin.</td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Purpose</b><br/>
+      &#9744; Logs, tracks, and resolves facility, health, or safety incidents reported inside evacuation centers.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Overview</b><br/>
+      &#9744; Staff create issue reports with optional attachments, monitor status progress, and update or remove issue records.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Pre-condition</b><br/>
+      &#9744; The user must be authenticated as Evacuation Personnel or Evacuation Admin.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Post-condition</b><br/>
+      &#9744; Center issue records and their resolution statuses are saved or removed in the database.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2"><b>Flow of Events</b></td>
+  </tr>
+  <tr>
+    <th>Actor Actions</th>
+    <th>System Response</th>
+  </tr>
+  <tr>
+    <td>
+      1. Open Center Issues.<br/>
+      3. Click "Create Issue", enter category, title, description, severity, and optional media, then submit.<br/>
+      5. Update an issue's status (Open, In Progress, Resolved, Closed).<br/>
+      7. Click "Delete" on an issue report and confirm.
+    </td>
+    <td>
+      2. The system will display reported issues organized by status, category, and severity.<br/>
+      4. The system will store the issue report and attachments and notify relevant staff.<br/>
+      6. The system will update the issue status and refresh the board/list view.<br/>
+      8. The system will remove the issue report and update the displayed list.
+    </td>
+  </tr>
+</table>
+
+---
+
+*Table 8: SMS &amp; Push Alerts Use Case Narrative*
+
+<table>
+  <tr>
+    <td colspan="2"><b>Use Case Name:</b> SMS &amp; Push Alerts (Send SMS Alerts, Send Push Alert)</td>
+  </tr>
+  <tr>
+    <td colspan="2"><b>Actor(s):</b> Evacuation Admin.</td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Purpose</b><br/>
+      &#9744; Broadcasts immediate, scheduled, or recurring emergency advisories via SMS (TextBee) and Push (OneSignal).
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Overview</b><br/>
+      &#9744; The Evacuation Admin composes targeted alerts and dispatches them across cellular SMS and mobile push channels.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Pre-condition</b><br/>
+      &#9744; The user must be authenticated as an Evacuation Admin.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Post-condition</b><br/>
+      &#9744; Emergency alerts are dispatched or scheduled and delivery logs are persisted.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2"><b>Flow of Events</b></td>
+  </tr>
+  <tr>
+    <th>Actor Actions</th>
+    <th>System Response</th>
+  </tr>
+  <tr>
+    <td>
+      1. Open Alerts / Broadcasts and click "Create Alert".<br/>
+      3. Enter the alert message and choose the target audience (All, Non-Evacuated, or specific centers).<br/>
+      5. Select SMS and/or Push channels and configure immediate or scheduled delivery.<br/>
+      7. Click "Confirm &amp; Broadcast".
+    </td>
+    <td>
+      2. The system will display the alert composer modal with live mobile preview.<br/>
+      4. The system will update the target recipient scope and preview details.<br/>
+      6. The system will validate the selected channels and schedule configuration.<br/>
+      8. The system will dispatch alerts through TextBee (SMS) and OneSignal (Push) and record delivery logs.
+    </td>
+  </tr>
+</table>
+
+---
+
+*Table 9: Reports &amp; Analytics Use Case Narrative*
+
+<table>
+  <tr>
+    <td colspan="2"><b>Use Case Name:</b> Reports &amp; Analytics</td>
+  </tr>
+  <tr>
+    <td colspan="2"><b>Actor(s):</b> Evacuation Admin.</td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Purpose</b><br/>
+      &#9744; Generates event-scoped evacuation analytics and exports official JSON and PDF reports (including SafeTrack API requests).
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Overview</b><br/>
+      &#9744; The Evacuation Admin filters live operational analytics and exports DROMIC, demographic, utilization, resource, and issue reports.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Pre-condition</b><br/>
+      &#9744; The user must be authenticated as an Evacuation Admin (or SafeTrack authenticates via External API key).
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Post-condition</b><br/>
+      &#9744; Filtered analytics are displayed or downloaded as official PDF/JSON reports.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2"><b>Flow of Events</b></td>
+  </tr>
+  <tr>
+    <th>Actor Actions</th>
+    <th>System Response</th>
+  </tr>
+  <tr>
+    <td>
+      1. Navigate to Reports &amp; Analytics.<br/>
+      3. Select Disaster Event, Evacuation Center, and Time Range filters.<br/>
+      5. Click "Export PDF" on a chosen report category.
+    </td>
+    <td>
+      2. The system will load live KPIs, demographics, center utilization, resource requests, center issues, and broadcast metrics.<br/>
+      4. The system will recompute and refresh all charts and summary tables for the selected filters.<br/>
+      6. The system will generate and download the formatted official PDF report.
+    </td>
+  </tr>
+</table>
+
+---
+
+*Table 10: Public Evacuation Center Portal &amp; Receive Alerts Use Case Narrative*
+
+<table>
+  <tr>
+    <td colspan="2"><b>Use Case Name:</b> Public Evacuation Center Portal &amp; Receive SMS &amp; Push Alerts</td>
+  </tr>
+  <tr>
+    <td colspan="2"><b>Actor(s):</b> Household / Resident.</td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Purpose</b><br/>
+      &#9744; Allows residents to view open shelters and real-time vacancies without logging in and receive emergency alerts.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Overview</b><br/>
+      &#9744; Residents check evacuation center availability on the public map portal and receive SMS and push advisories.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Pre-condition</b><br/>
+      &#9744; The resident accesses the public portal URL or has a registered contact number / push-enabled device.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <b>Post-condition</b><br/>
+      &#9744; The resident views live shelter availability and receives timely disaster notifications.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2"><b>Flow of Events</b></td>
+  </tr>
+  <tr>
+    <th>Actor Actions</th>
+    <th>System Response</th>
+  </tr>
+  <tr>
+    <td>
+      1. Open the Public Evacuation Center Portal.<br/>
+      3. Select an active evacuation center marker or card.<br/>
+      5. Receive an emergency advisory on their mobile device.
+    </td>
+    <td>
+      2. The system will display the interactive map and list of evacuation centers with live occupancy status.<br/>
+      4. The system will show the center's location, capacity, available slots, and operational status.<br/>
+      6. The system will deliver the alert via SMS (TextBee) and/or Push Notification (OneSignal) with center details and portal links.
+    </td>
+  </tr>
+</table>
 
 ---
 
