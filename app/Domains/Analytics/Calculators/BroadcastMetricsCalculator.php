@@ -69,8 +69,13 @@ class BroadcastMetricsCalculator
         $failedCount  = 0;
         $pendingCount = 0;
 
+        $smsDriver = strtolower((string) config('services.sms.driver', 'textbee'));
+        $smsLabel  = in_array($smsDriver, ['smsgate', 'sms_gateway', 'android'], true)
+            ? 'SMS (SMS Gateway)'
+            : 'SMS (TextBee)';
+
         $channelStats = [
-            'sms'  => ['channel_key' => 'sms',  'channel_label' => 'SMS (TextBee)',    'total' => 0, 'sent' => 0, 'failed' => 0, 'pending' => 0],
+            'sms'  => ['channel_key' => 'sms',  'channel_label' => $smsLabel,          'total' => 0, 'sent' => 0, 'failed' => 0, 'pending' => 0],
             'push' => ['channel_key' => 'push', 'channel_label' => 'Push (OneSignal)', 'total' => 0, 'sent' => 0, 'failed' => 0, 'pending' => 0],
         ];
 

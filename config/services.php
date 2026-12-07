@@ -38,9 +38,20 @@ return [
         'app_id' => env('ONESIGNAL_APP_ID'),
         'api_key' => env('ONESIGNAL_API_KEY'),
     ],
+    'sms' => [
+        'driver' => env('SMS_DRIVER', 'textbee'),
+    ],
     'textbee' => [
         'api_key' => env('TEXTBEE_API_KEY'),
         'device_id' => env('TEXTBEE_DEVICE_ID'),
+    ],
+    'sms_gateway' => [
+        'base_url'     => env('SMS_GATEWAY_BASE_URL', 'https://api.sms-gate.app/3rdparty/v1'),
+        'message_path' => env('SMS_GATEWAY_MESSAGE_PATH', '/messages'),
+        'username'     => env('SMS_GATEWAY_USERNAME'),
+        'password'     => env('SMS_GATEWAY_PASSWORD'),
+        'sim_number'   => env('SMS_GATEWAY_SIM_NUMBER'),
+        'timeout'      => (int) env('SMS_GATEWAY_TIMEOUT', 20),
     ],
 
     'external_households' => [

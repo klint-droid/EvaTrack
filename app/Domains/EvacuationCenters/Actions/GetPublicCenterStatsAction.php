@@ -12,7 +12,9 @@ class GetPublicCenterStatsAction
 
     public function execute(): array
     {
-        $centers = $this->repository->getAllWithOccupancy();
+        $centers = $this->repository->getAllWithOccupancy()
+            ->filter(fn ($center) => strtolower((string) ($center->status ?? 'active')) !== 'inactive')
+            ->values();
 
         $totalCenters = $centers->count();
         $totalEvacuees = (int) $centers->sum('current_occupancy');
