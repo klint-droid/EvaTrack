@@ -1,5 +1,5 @@
 -- Database: shared_db
--- Generated at: 2026-11-07 23:32:37
+-- Generated at: 2026-12-09 15:46:56
 
 -- ==========================================
 -- Table/View: _archive_orphan_household_disasters (BASE TABLE)
@@ -80,7 +80,7 @@ CREATE TABLE `accommodation_units` (
   KEY `idx_accomm_units_type` (`type_id`),
   CONSTRAINT `fk_accomm_units_center` FOREIGN KEY (`center_id`) REFERENCES `evacuation_centers` (`evacuation_center_id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_accomm_units_type` FOREIGN KEY (`type_id`) REFERENCES `accommodation_types` (`type_id`) ON DELETE SET NULL ON UPDATE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=51 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: addresses (BASE TABLE)
@@ -112,6 +112,7 @@ CREATE TABLE `addresses` (
   KEY `idx_addresses_sitio` (`sitio_id`),
   KEY `idx_addresses_purok` (`purok_id`),
   KEY `idx_addresses_zipcode` (`zipcode_id`),
+  KEY `idx_addresses_barangay_deleted` (`barangay_id`,`deleted_at`),
   CONSTRAINT `fk_addresses_barangay` FOREIGN KEY (`barangay_id`) REFERENCES `barangays` (`barangay_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_addresses_purok` FOREIGN KEY (`purok_id`) REFERENCES `puroks` (`purok_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_addresses_sitio` FOREIGN KEY (`sitio_id`) REFERENCES `sitios` (`sitio_id`) ON DELETE SET NULL ON UPDATE CASCADE,
@@ -232,7 +233,7 @@ CREATE TABLE `audit_logs` (
   KEY `idx_audit_logs_module_action` (`module`,`action`),
   KEY `idx_audit_logs_reference` (`reference_table`,`reference_id`),
   CONSTRAINT `resq_7e9e267e7c9af499_fk` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE RESTRICT ON UPDATE RESTRICT
-) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=12 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: barangay_boundaries (BASE TABLE)
@@ -390,11 +391,13 @@ CREATE TABLE `center_personnel_assignments` (
   KEY `idx_cpa_user_status` (`user_id`,`status`),
   KEY `idx_cpa_center_status` (`evacuation_center_id`,`status`),
   KEY `idx_cpa_assigned_at` (`assigned_at`),
+  KEY `fk_cpa_assigned_by` (`assigned_by`),
+  KEY `fk_cpa_event` (`event_id`),
   CONSTRAINT `fk_cpa_assigned_by` FOREIGN KEY (`assigned_by`) REFERENCES `users` (`user_id`) ON DELETE SET NULL,
   CONSTRAINT `fk_cpa_center` FOREIGN KEY (`evacuation_center_id`) REFERENCES `evacuation_centers` (`evacuation_center_id`) ON DELETE CASCADE,
   CONSTRAINT `fk_cpa_event` FOREIGN KEY (`event_id`) REFERENCES `disaster_events` (`event_id`) ON DELETE SET NULL,
   CONSTRAINT `fk_cpa_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=18 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: cities (BASE TABLE)
@@ -502,7 +505,7 @@ CREATE TABLE `device_tokens` (
   CONSTRAINT `fk_device_tokens_team` FOREIGN KEY (`team_id`) REFERENCES `rescue_teams` (`team_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_device_tokens_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `resq_7e18a8a3a40fd914_fk` FOREIGN KEY (`selection_token_id`) REFERENCES `personal_access_tokens` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT
-) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=12 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: device_tracking_logs (BASE TABLE)
@@ -566,12 +569,12 @@ CREATE TABLE `disaster_broadcasts` (
   KEY `idx_disaster_broadcasts_event` (`disaster_id`,`sent_at`),
   KEY `idx_disaster_broadcasts_notif` (`notification_id`),
   KEY `idx_disaster_broadcasts_weather` (`weather_log_id`),
-  KEY `fk_disaster_broadcasts_severity` (`severity_id`),
+  KEY `idx_disaster_broadcasts_severity` (`severity_id`),
   CONSTRAINT `fk_disaster_broadcasts_event` FOREIGN KEY (`disaster_id`) REFERENCES `disaster_events` (`event_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_disaster_broadcasts_notif` FOREIGN KEY (`notification_id`) REFERENCES `notifications` (`notif_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_disaster_broadcasts_severity` FOREIGN KEY (`severity_id`) REFERENCES `severity_levels` (`severity_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_disaster_broadcasts_weather` FOREIGN KEY (`weather_log_id`) REFERENCES `weather_logs` (`weather_log_id`) ON DELETE SET NULL ON UPDATE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: disaster_event_types (BASE TABLE)
@@ -585,7 +588,7 @@ CREATE TABLE `disaster_event_types` (
   KEY `idx_disaster_event_types_type` (`type_id`),
   CONSTRAINT `fk_det_event` FOREIGN KEY (`event_id`) REFERENCES `disaster_events` (`event_id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_det_type` FOREIGN KEY (`type_id`) REFERENCES `disaster_types` (`type_id`) ON DELETE RESTRICT ON UPDATE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: disaster_events (BASE TABLE)
@@ -607,7 +610,8 @@ CREATE TABLE `disaster_events` (
   KEY `idx_disaster_events_severity` (`severity_level_id`),
   KEY `resq_c56346aee4be5eea_idx` (`ended_at`),
   CONSTRAINT `fk_disaster_events_severity` FOREIGN KEY (`severity_level_id`) REFERENCES `severity_levels` (`severity_id`) ON DELETE SET NULL ON UPDATE CASCADE,
-  CONSTRAINT `fk_disaster_events_type` FOREIGN KEY (`type_id`) REFERENCES `disaster_types` (`type_id`) ON DELETE RESTRICT ON UPDATE CASCADE
+  CONSTRAINT `fk_disaster_events_type` FOREIGN KEY (`type_id`) REFERENCES `disaster_types` (`type_id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `chk_de_event_timeline` CHECK (((`ended_at` is null) or (`started_at` is null) or (`ended_at` >= `started_at`)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
@@ -707,7 +711,7 @@ CREATE TABLE `evacuated_members` (
   KEY `idx_evac_members_member` (`member_id`),
   CONSTRAINT `fk_evac_members_member` FOREIGN KEY (`member_id`) REFERENCES `household_members` (`member_id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_evac_members_record` FOREIGN KEY (`evacuation_id`) REFERENCES `evacuation_records` (`evacuation_id`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=15 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=42 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: evacuation_centers (BASE TABLE)
@@ -732,7 +736,11 @@ CREATE TABLE `evacuation_centers` (
   PRIMARY KEY (`evacuation_center_id`),
   KEY `idx_evac_centers_status` (`deleted_at`,`status`),
   KEY `idx_evac_centers_event` (`current_event_id`),
-  CONSTRAINT `fk_evac_centers_event` FOREIGN KEY (`current_event_id`) REFERENCES `disaster_events` (`event_id`) ON DELETE SET NULL ON UPDATE CASCADE
+  CONSTRAINT `fk_evac_centers_event` FOREIGN KEY (`current_event_id`) REFERENCES `disaster_events` (`event_id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `chk_ec_capacity` CHECK (((`capacity` is null) or (`capacity` >= 0))),
+  CONSTRAINT `chk_ec_latitude` CHECK (((`latitude` is null) or (`latitude` between -(90.0000000) and 90.0000000))),
+  CONSTRAINT `chk_ec_longitude` CHECK (((`longitude` is null) or (`longitude` between -(180.0000000) and 180.0000000))),
+  CONSTRAINT `chk_ec_occupancy` CHECK (((`current_occupancy` is null) or (`current_occupancy` >= 0)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
@@ -761,7 +769,7 @@ CREATE TABLE `evacuation_records` (
   CONSTRAINT `fk_evac_records_household` FOREIGN KEY (`household_id`) REFERENCES `households` (`household_id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_evac_records_status` FOREIGN KEY (`household_status_id`) REFERENCES `household_statuses` (`status_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_evac_records_verifier` FOREIGN KEY (`verified_by`) REFERENCES `users` (`user_id`) ON DELETE SET NULL ON UPDATE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=22 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: event_center_history (BASE TABLE)
@@ -777,7 +785,7 @@ CREATE TABLE `event_center_history` (
   KEY `idx_event_center_history_center` (`evacuation_center_id`),
   CONSTRAINT `fk_ech_center` FOREIGN KEY (`evacuation_center_id`) REFERENCES `evacuation_centers` (`evacuation_center_id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_ech_event` FOREIGN KEY (`event_id`) REFERENCES `disaster_events` (`event_id`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: external_report_requests (BASE TABLE)
@@ -1138,7 +1146,7 @@ CREATE TABLE `incident_archives` (
   KEY `resq_d85e1801ac3fda4f_fk` (`archived_by_admin_id`),
   CONSTRAINT `resq_d85e1801ac3fda4f_fk` FOREIGN KEY (`archived_by_admin_id`) REFERENCES `users` (`user_id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT `resq_f7d5b96efe64094f_fk` FOREIGN KEY (`disaster_id`) REFERENCES `disaster_events` (`event_id`) ON DELETE RESTRICT ON UPDATE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: inquiries (BASE TABLE)
@@ -1183,7 +1191,7 @@ CREATE TABLE `jobs` (
   `created_at` int unsigned NOT NULL,
   PRIMARY KEY (`id`),
   KEY `jobs_queue_index` (`queue`,`reserved_at`)
-) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: landing_inquiries (BASE TABLE)
@@ -1370,7 +1378,7 @@ CREATE TABLE `member_vulnerable_groups` (
   KEY `idx_mvg_group` (`vulnerable_group_id`),
   CONSTRAINT `fk_mvg_group` FOREIGN KEY (`vulnerable_group_id`) REFERENCES `vulnerable_groups` (`vulnerable_group_id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_mvg_member` FOREIGN KEY (`member_id`) REFERENCES `household_members` (`member_id`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: migrations (BASE TABLE)
@@ -1380,7 +1388,7 @@ CREATE TABLE `migrations` (
   `migration` varchar(255) DEFAULT NULL,
   `batch` int NOT NULL,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=9 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: notification_channels (BASE TABLE)
@@ -1414,7 +1422,7 @@ CREATE TABLE `notification_logs` (
   CONSTRAINT `fk_notif_logs_household` FOREIGN KEY (`household_id`) REFERENCES `households` (`household_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_notif_logs_notif` FOREIGN KEY (`notification_id`) REFERENCES `notifications` (`notif_id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_notif_logs_status` FOREIGN KEY (`status_id`) REFERENCES `notification_statuses` (`status_id`) ON DELETE RESTRICT ON UPDATE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=31 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=94 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: notification_recipients (BASE TABLE)
@@ -1430,7 +1438,7 @@ CREATE TABLE `notification_recipients` (
   KEY `idx_notif_recip_household` (`household_id`),
   CONSTRAINT `fk_notif_recip_household` FOREIGN KEY (`household_id`) REFERENCES `households` (`household_id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_notif_recip_notif` FOREIGN KEY (`notification_id`) REFERENCES `notifications` (`notif_id`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=69 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=134 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: notification_statuses (BASE TABLE)
@@ -1481,7 +1489,7 @@ CREATE TABLE `notifications` (
   CONSTRAINT `fk_notifications_event` FOREIGN KEY (`evacuation_event_id`) REFERENCES `disaster_events` (`event_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_notifications_recurrence` FOREIGN KEY (`recurrence_type_id`) REFERENCES `recurrence_types` (`type_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_notifications_sender` FOREIGN KEY (`sent_by`) REFERENCES `users` (`user_id`) ON DELETE SET NULL ON UPDATE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=15 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: occupations (BASE TABLE)
@@ -1578,7 +1586,7 @@ CREATE TABLE `personal_access_tokens` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `personal_access_tokens_token_unique` (`token`),
   KEY `personal_access_tokens_tokenable_type_tokenable_id_index` (`tokenable_type`,`tokenable_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=39 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=161 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: property_damage_levels (BASE TABLE)
@@ -1645,7 +1653,7 @@ CREATE TABLE `realtime_outbox` (
   PRIMARY KEY (`id`),
   KEY `realtime_outbox_pending` (`delivered_at`,`available_at`,`id`),
   KEY `realtime_outbox_claim_token_index` (`claim_token`)
-) ENGINE=InnoDB AUTO_INCREMENT=185 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=272 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: recurrence_types (BASE TABLE)
@@ -1745,7 +1753,7 @@ CREATE TABLE `request_validations` (
   KEY `resq_b6477439f5d5e08a_idx` (`request_id`,`created_at`),
   CONSTRAINT `fk_req_validations_request` FOREIGN KEY (`request_id`) REFERENCES `resource_requests` (`request_id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_req_validations_validator` FOREIGN KEY (`validator_user_id`) REFERENCES `users` (`user_id`) ON DELETE SET NULL ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: rescue_criteria_contact_baselines (BASE TABLE)
@@ -1865,21 +1873,42 @@ CREATE TABLE `resource_request_status` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
+-- Table/View: resource_request_types (BASE TABLE)
+-- ==========================================
+CREATE TABLE `resource_request_types` (
+  `type_id` int NOT NULL AUTO_INCREMENT,
+  `type_key` varchar(60) NOT NULL,
+  `type_label` varchar(100) NOT NULL,
+  `category` varchar(30) NOT NULL DEFAULT 'resource',
+  `resource_type` varchar(100) DEFAULT NULL,
+  `item_name` varchar(150) DEFAULT NULL,
+  `quantity` int DEFAULT '0',
+  `unit` varchar(50) DEFAULT NULL,
+  `storage_depot` varchar(150) DEFAULT NULL,
+  `exp_date` date DEFAULT NULL,
+  PRIMARY KEY (`type_id`),
+  UNIQUE KEY `uk_resource_request_types_key` (`type_key`),
+  KEY `idx_rrt_category` (`category`)
+) ENGINE=InnoDB AUTO_INCREMENT=17 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- ==========================================
 -- Table/View: resource_requests (BASE TABLE)
 -- ==========================================
 CREATE TABLE `resource_requests` (
   `request_id` varchar(255) NOT NULL,
   `request_source` varchar(80) DEFAULT NULL,
   `source_reference` varchar(120) DEFAULT NULL,
-  `request_category` varchar(50) DEFAULT NULL,
+  `category` varchar(30) DEFAULT NULL,
   `evacuation_center_id` varchar(255) DEFAULT NULL,
   `requested_by` varchar(255) DEFAULT NULL,
   `handled_by` varchar(255) DEFAULT NULL,
+  `resource_type_id` int DEFAULT NULL,
   `resource_type` varchar(100) DEFAULT NULL,
   `item_name` varchar(150) DEFAULT NULL,
   `quantity` int DEFAULT NULL,
   `unit` varchar(50) DEFAULT NULL,
   `description` text,
+  `destination` varchar(255) DEFAULT NULL,
   `status_id` int DEFAULT NULL,
   `validation_status` varchar(30) NOT NULL DEFAULT 'needs_validation',
   `validation_notes` text,
@@ -1889,20 +1918,21 @@ CREATE TABLE `resource_requests` (
   `tracking_reference` varchar(120) DEFAULT NULL,
   `created_at` datetime DEFAULT NULL,
   `updated_at` datetime DEFAULT NULL,
-  `urgency_id` int unsigned DEFAULT NULL,
+  `urgency_id` int DEFAULT NULL,
   PRIMARY KEY (`request_id`),
   KEY `idx_resource_req_status_created` (`status_id`,`created_at`),
   KEY `idx_rr_center_created` (`evacuation_center_id`,`created_at`),
   KEY `idx_rr_requested_by` (`requested_by`),
   KEY `idx_rr_handled_by` (`handled_by`),
   KEY `idx_rr_validated_by` (`validated_by_user_id`),
-  KEY `resource_requests_urgency_id_index` (`urgency_id`),
+  KEY `idx_rr_resource_type_id` (`resource_type_id`),
+  KEY `idx_rr_urgency_id` (`urgency_id`),
   CONSTRAINT `fk_rr_center` FOREIGN KEY (`evacuation_center_id`) REFERENCES `evacuation_centers` (`evacuation_center_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_rr_handled_by` FOREIGN KEY (`handled_by`) REFERENCES `users` (`user_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_rr_requested_by` FOREIGN KEY (`requested_by`) REFERENCES `users` (`user_id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_rr_resource_type` FOREIGN KEY (`resource_type_id`) REFERENCES `resource_request_types` (`type_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_rr_status` FOREIGN KEY (`status_id`) REFERENCES `resource_request_status` (`status_id`) ON DELETE SET NULL ON UPDATE CASCADE,
-  CONSTRAINT `fk_rr_validated_by` FOREIGN KEY (`validated_by_user_id`) REFERENCES `users` (`user_id`) ON DELETE SET NULL ON UPDATE CASCADE,
-  CONSTRAINT `resource_requests_urgency_id_foreign` FOREIGN KEY (`urgency_id`) REFERENCES `urgency_levels` (`urgency_id`) ON DELETE RESTRICT
+  CONSTRAINT `fk_rr_validated_by` FOREIGN KEY (`validated_by_user_id`) REFERENCES `users` (`user_id`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
@@ -2241,6 +2271,7 @@ CREATE TABLE `severity_levels` (
   `severity_id` int NOT NULL,
   `severity_key` varchar(50) DEFAULT NULL,
   `severity_label` varchar(100) DEFAULT NULL,
+  `severity_desc` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`severity_id`),
   UNIQUE KEY `uk_severity_levels_key` (`severity_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -2302,7 +2333,7 @@ CREATE TABLE `situation_reports` (
   KEY `idx_sitrep_household` (`household_id`),
   CONSTRAINT `fk_sitrep_disaster` FOREIGN KEY (`disaster_id`) REFERENCES `disaster_events` (`event_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_sitrep_household` FOREIGN KEY (`household_id`) REFERENCES `households` (`household_id`) ON DELETE SET NULL ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: status_reminders (BASE TABLE)
@@ -2407,18 +2438,7 @@ CREATE TABLE `unit_allocations` (
   CONSTRAINT `fk_unit_alloc_assigned_by` FOREIGN KEY (`assigned_by`) REFERENCES `users` (`user_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_unit_alloc_evac` FOREIGN KEY (`evacuation_id`) REFERENCES `evacuation_records` (`evacuation_id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_unit_alloc_unit` FOREIGN KEY (`unit_id`) REFERENCES `accommodation_units` (`unit_id`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-
--- ==========================================
--- Table/View: urgency_levels (BASE TABLE)
--- ==========================================
-CREATE TABLE `urgency_levels` (
-  `urgency_id` int unsigned NOT NULL AUTO_INCREMENT,
-  `urgency_key` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `urgency_label` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
-  PRIMARY KEY (`urgency_id`),
-  UNIQUE KEY `urgency_levels_urgency_key_unique` (`urgency_key`)
-) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=14 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: user_notifications (BASE TABLE)
@@ -2436,8 +2456,9 @@ CREATE TABLE `user_notifications` (
   PRIMARY KEY (`id`),
   KEY `idx_user_notifications_user_id` (`user_id`),
   KEY `idx_user_notifications_read_at` (`read_at`),
+  KEY `idx_user_notif_unread_created` (`user_id`,`read_at`,`created_at` DESC),
   CONSTRAINT `fk_user_notifications_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=150 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: users (BASE TABLE)
@@ -2529,7 +2550,7 @@ CREATE TABLE `weather_logs` (
   KEY `weather_logs_latest_idx` (`observed_at`,`created_at`),
   KEY `weather_logs_event_latest_idx` (`disaster_id`,`observed_at`,`created_at`),
   CONSTRAINT `fk_weather_logs_event` FOREIGN KEY (`disaster_id`) REFERENCES `disaster_events` (`event_id`) ON DELETE SET NULL ON UPDATE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: web_push_deliveries (BASE TABLE)
@@ -2576,4 +2597,3 @@ CREATE TABLE `zipcodes` (
   KEY `idx_zipcodes_city` (`city_id`),
   CONSTRAINT `fk_zipcodes_city` FOREIGN KEY (`city_id`) REFERENCES `cities` (`city_id`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-
