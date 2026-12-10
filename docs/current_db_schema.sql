@@ -1,5 +1,5 @@
 -- Database: shared_db
--- Generated at: 2026-12-09 15:46:56
+-- Generated at: 2026-12-10 10:36:44
 
 -- ==========================================
 -- Table/View: _archive_orphan_household_disasters (BASE TABLE)
@@ -327,6 +327,25 @@ CREATE TABLE `center_issue_categories` (
   `category_label` varchar(100) DEFAULT NULL,
   PRIMARY KEY (`category_id`),
   UNIQUE KEY `uk_center_issue_categories_key` (`category_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- ==========================================
+-- Table/View: center_issue_report_comments (BASE TABLE)
+-- ==========================================
+CREATE TABLE `center_issue_report_comments` (
+  `comment_id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `report_id` varchar(255) NOT NULL,
+  `user_id` varchar(255) NOT NULL,
+  `body` text NOT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`comment_id`),
+  KEY `idx_circ_report_created` (`report_id`,`created_at`),
+  KEY `idx_circ_user` (`user_id`),
+  KEY `idx_circ_deleted` (`deleted_at`),
+  CONSTRAINT `fk_circ_report` FOREIGN KEY (`report_id`) REFERENCES `center_issue_reports` (`report_id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_circ_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
@@ -1388,7 +1407,7 @@ CREATE TABLE `migrations` (
   `migration` varchar(255) DEFAULT NULL,
   `batch` int NOT NULL,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=9 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=10 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: notification_channels (BASE TABLE)
@@ -1586,7 +1605,7 @@ CREATE TABLE `personal_access_tokens` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `personal_access_tokens_token_unique` (`token`),
   KEY `personal_access_tokens_tokenable_type_tokenable_id_index` (`tokenable_type`,`tokenable_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=161 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=163 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: property_damage_levels (BASE TABLE)
@@ -1653,7 +1672,7 @@ CREATE TABLE `realtime_outbox` (
   PRIMARY KEY (`id`),
   KEY `realtime_outbox_pending` (`delivered_at`,`available_at`,`id`),
   KEY `realtime_outbox_claim_token_index` (`claim_token`)
-) ENGINE=InnoDB AUTO_INCREMENT=272 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=273 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: recurrence_types (BASE TABLE)
@@ -1859,6 +1878,25 @@ CREATE TABLE `rescue_teams` (
   KEY `idx_rescue_teams_leader` (`leader_responder_id`),
   CONSTRAINT `fk_rescue_teams_purok` FOREIGN KEY (`assigned_purok_id`) REFERENCES `puroks` (`purok_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `resq_b8b8912433edb420_fk` FOREIGN KEY (`leader_responder_id`) REFERENCES `responders` (`responder_id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- ==========================================
+-- Table/View: resource_request_comments (BASE TABLE)
+-- ==========================================
+CREATE TABLE `resource_request_comments` (
+  `comment_id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `request_id` varchar(255) NOT NULL,
+  `user_id` varchar(255) NOT NULL,
+  `body` text NOT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`comment_id`),
+  KEY `idx_rrc_request_created` (`request_id`,`created_at`),
+  KEY `idx_rrc_user` (`user_id`),
+  KEY `idx_rrc_deleted` (`deleted_at`),
+  CONSTRAINT `fk_rrc_request` FOREIGN KEY (`request_id`) REFERENCES `resource_requests` (`request_id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_rrc_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
@@ -2458,7 +2496,7 @@ CREATE TABLE `user_notifications` (
   KEY `idx_user_notifications_read_at` (`read_at`),
   KEY `idx_user_notif_unread_created` (`user_id`,`read_at`,`created_at` DESC),
   CONSTRAINT `fk_user_notifications_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=150 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=151 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: users (BASE TABLE)

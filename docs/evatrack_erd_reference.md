@@ -1,8 +1,8 @@
 # EvaTrack – Entity Relationship Diagram (ERD) Reference
 
 > [!NOTE]
-> **Schema Source:** Verified directly against `docs/current_db_schema.sql` (`shared_db` / `mysql_v2`, generated **2026-12-09**) and active Laravel Eloquent domain models & repositories in **EvaTrack**.
-> **Scope:** Documents all **49 active database entities** utilized by EvaTrack across **11 functional domains** within the shared capstone database (`EvaTrack` ↔ `SafeTrack` ↔ `ResQperation`). Legacy tables no longer present in `shared_db` (`center_occupancies`, `urgency_levels`) have been removed and replaced by their current schema structures (`evacuation_centers.current_occupancy`, `resource_request_types`, `event_center_history`, `audit_logs`, and `personal_access_tokens`).
+> **Schema Source:** Verified directly against `docs/current_db_schema.sql` (`shared_db` / `mysql_v2`, generated **2026-12-10**) and active Laravel Eloquent domain models & repositories in **EvaTrack**.
+> **Scope:** Documents all **51 active database entities** utilized by EvaTrack across **11 functional domains** within the shared capstone database (`EvaTrack` ↔ `SafeTrack` ↔ `ResQperation`). Legacy tables no longer present in `shared_db` (`center_occupancies`, `urgency_levels`) have been removed and replaced by their current schema structures (`evacuation_centers.current_occupancy`, `resource_request_types`, `event_center_history`, `audit_logs`, `personal_access_tokens`, `center_issue_report_comments`, and `resource_request_comments`).
 
 ---
 
@@ -18,8 +18,8 @@
    - [Domain 5: Evacuation Centers & Operational History (2 Entities)](#domain-5-evacuation-centers--operational-history)
    - [Domain 6: Evacuation Intake & Tracking (2 Entities)](#domain-6-evacuation-intake--tracking)
    - [Domain 7: Accommodation Units & Room Allocation (3 Entities)](#domain-7-accommodation-units--room-allocation)
-   - [Domain 8: Center Issue Reports & Triage (3 Entities)](#domain-8-center-issue-reports--triage)
-   - [Domain 9: Resource Requests & Logistics Coordination (3 Entities)](#domain-9-resource-requests--logistics-coordination)
+   - [Domain 8: Center Issue Reports & Triage (4 Entities)](#domain-8-center-issue-reports--triage)
+   - [Domain 9: Resource Requests & Logistics Coordination (4 Entities)](#domain-9-resource-requests--logistics-coordination)
    - [Domain 10: Notifications & Multi-Channel Alerting (7 Entities)](#domain-10-notifications--multi-channel-alerting)
    - [Domain 11: Analytics & Background Job Monitoring (3 Entities)](#domain-11-analytics--background-job-monitoring)
 4. [Complete Relationships & Cardinality Matrix](#4-complete-relationships--cardinality-matrix)
@@ -122,6 +122,8 @@ erDiagram
     center_issue_categories ||--o{ center_issue_reports : "categorizes (category_id)"
     severity_levels |o--o{ center_issue_reports : "rates urgency (severity_id)"
     center_issue_report_statuses |o--o{ center_issue_reports : "triage state (status_id)"
+    center_issue_reports ||--o{ center_issue_report_comments : "discussed in (report_id)"
+    users ||--o{ center_issue_report_comments : "authors (user_id)"
 
     %% ==========================================
     %% 9. RESOURCE REQUESTS & LOGISTICS
@@ -132,6 +134,8 @@ erDiagram
     users |o--o{ resource_requests : "validated by (validated_by_user_id)"
     resource_request_types |o--o{ resource_requests : "catalog item (resource_type_id)"
     resource_request_status |o--o{ resource_requests : "workflow state (status_id)"
+    resource_requests ||--o{ resource_request_comments : "discussed in (request_id)"
+    users ||--o{ resource_request_comments : "authors (user_id)"
 
     %% ==========================================
     %% 10. NOTIFICATIONS & MULTI-CHANNEL ALERTING
@@ -176,13 +180,13 @@ erDiagram
 | 5 | **Evacuation Centers & History** | `evacuation_centers`, `event_center_history` | Shelter registry, GPS coordinates, active/inactive visibility control, real-time occupancy bounds, and historical event activations |
 | 6 | **Evacuation Intake & Tracking** | `evacuation_records`, `evacuated_members` | QR-code, manual, and walk-in household admissions, member-level headcount verification, and checkout/release tracking |
 | 7 | **Accommodation Units & Allocation** | `accommodation_units`, `accommodation_types`, `unit_allocations` | Room/classroom/tent subdivision within centers and capacity-enforced household space assignment |
-| 8 | **Center Issue Reports & Triage** | `center_issue_reports`, `center_issue_categories`, `center_issue_report_statuses` | Field incident reporting (medical, sanitation, facility damage, security), photo evidence attachment, and triage resolution |
-| 9 | **Resource Requests & Logistics** | `resource_requests`, `resource_request_types`, `resource_request_status` | Normalized shelter supply/manpower requisitions synchronized with ResQperation logistics and validation tracking |
+| 8 | **Center Issue Reports & Triage** | `center_issue_reports`, `center_issue_categories`, `center_issue_report_statuses`, `center_issue_report_comments` | Field incident reporting (medical, sanitation, facility damage, security), photo evidence attachment, triage resolution, and staff comment threads |
+| 9 | **Resource Requests & Logistics** | `resource_requests`, `resource_request_types`, `resource_request_status`, `resource_request_comments` | Normalized shelter supply/manpower requisitions synchronized with ResQperation logistics, validation tracking, and staff coordination comments |
 | 10 | **Notifications & Alerting** | `notifications`, `notification_recipients`, `notification_logs`, `notification_channels`, `notification_statuses`, `recurrence_types`, `device_tokens` | Scheduled, recurring, and immediate emergency broadcasts via Android SMS Gateway (`sms-gate.app`) / TextBee and OneSignal Push |
 | 11 | **Analytics & Job Monitoring** | `analytics`, `analytics_job_logs`, `analytics_job_status` | Persisted demographic/evacuation snapshots for reporting and SafeTrack exports, plus automated rollup job telemetry |
 
 > [!TIP]
-> **Total Count:** 49 verified tables in `shared_db`. (Domain 5 contains 2 tables: `evacuation_centers` and `event_center_history`; note `evacuation_centers.current_occupancy` replaced the deprecated `center_occupancies` table.)
+> **Total Count:** 51 verified tables in `shared_db`. (Domain 5 contains 2 tables: `evacuation_centers` and `event_center_history`; note `evacuation_centers.current_occupancy` replaced the deprecated `center_occupancies` table.)
 
 ---
 
@@ -773,6 +777,21 @@ erDiagram
 
 ---
 
+#### 8.4 `center_issue_report_comments`
+**Entity Description:** Chronological discussion thread table storing staff comments, triage follow-ups, and on-site status notes posted on individual `center_issue_reports` tickets from EvaTrack's Kanban modal and List drawer.
+
+| Column | Data Type | Constraints | Significance |
+|---|---|---|---|
+| `comment_id` | `bigint unsigned` | **PK**, AUTO_INCREMENT | Unique surrogate identifier for each issue comment entry. |
+| `report_id` | `varchar(255)` | **FK → `center_issue_reports.report_id`** (`CASCADE`), NOT NULL, COMPOSITE INDEX | Links the comment to its parent center issue report; indexed with `created_at` (`idx_circ_report_created`) for fast chronological thread loading. |
+| `user_id` | `varchar(255)` | **FK → `users.user_id`** (`CASCADE`), NOT NULL, INDEX | Identifies the staff author (Super Admin, Evacuation Admin, or Evacuation Personnel) for attribution, role badges, and delete permissions. |
+| `body` | `text` | NOT NULL | Plain-text comment message (up to 2,000 characters) recording coordination notes, field updates, or resolution details. |
+| `created_at` | `timestamp` | NULL, DEFAULT `CURRENT_TIMESTAMP`, COMPOSITE INDEX | Exact timestamp when the comment was posted, driving chronological ordering and relative-time labels. |
+| `updated_at` | `timestamp` | NULL, ON UPDATE `CURRENT_TIMESTAMP` | Tracks the last modification timestamp of the comment record. |
+| `deleted_at` | `timestamp` | NULL, INDEX | Soft-delete timestamp (`idx_circ_deleted`) allowing safe comment removal without losing forensic history. |
+
+---
+
 ### Domain 9: Resource Requests & Logistics Coordination
 
 #### 9.1 `resource_requests`
@@ -833,6 +852,21 @@ erDiagram
 | `status_id` | `int` | **PK**, NOT NULL | Primary key referenced by `resource_requests.status_id`. |
 | `status_key` | `varchar(50)` | **UNIQUE**, NULL | Machine slug (`pending`, `acknowledged`, `approved`, `rejected`, `delivered`). |
 | `status_label` | `varchar(100)` | NULL | Display status label used across EvaTrack and ResQperation boards. |
+
+---
+
+#### 9.4 `resource_request_comments`
+**Entity Description:** Chronological coordination thread table storing remarks, delivery follow-ups, and logistics clarifications posted on `resource_requests` tickets from EvaTrack's Kanban modal and List drawer.
+
+| Column | Data Type | Constraints | Significance |
+|---|---|---|---|
+| `comment_id` | `bigint unsigned` | **PK**, AUTO_INCREMENT | Unique surrogate identifier for each resource request comment entry. |
+| `request_id` | `varchar(255)` | **FK → `resource_requests.request_id`** (`CASCADE`), NOT NULL, COMPOSITE INDEX | Links the comment to its parent resource request; indexed with `created_at` (`idx_rrc_request_created`) for fast chronological thread loading. |
+| `user_id` | `varchar(255)` | **FK → `users.user_id`** (`CASCADE`), NOT NULL, INDEX | Identifies the staff member who posted the comment for author attribution, role badges, and delete authorization. |
+| `body` | `text` | NOT NULL | Plain-text comment body (up to 2,000 characters) capturing supply updates, ETA remarks, or shortage clarifications. |
+| `created_at` | `timestamp` | NULL, DEFAULT `CURRENT_TIMESTAMP`, COMPOSITE INDEX | Exact posting timestamp ordering the coordination thread chronologically. |
+| `updated_at` | `timestamp` | NULL, ON UPDATE `CURRENT_TIMESTAMP` | Tracks the last modification timestamp of the comment record. |
+| `deleted_at` | `timestamp` | NULL, INDEX | Soft-delete timestamp (`idx_rrc_deleted`) enabling non-destructive deletion of comments. |
 
 ---
 
@@ -1113,6 +1147,10 @@ Every foreign-key relationship below is verified directly against `docs/current_
 | 77 | `evacuation_centers` | `analytics` | `evacuation_center_id` → `evacuation_center_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Stores per-center demographic and population rollup snapshots. |
 | 78 | `barangays` | `analytics` | `barangay_id` → `barangay_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Stores barangay-level geographic rollup snapshots. |
 | 79 | `analytics_job_status` | `analytics_job_logs` | `status_id` → `status_id` | `1 : N` | `RESTRICT` / `CASCADE` | Tracks execution outcome of every scheduled analytics snapshot generation run. |
+| 80 | `center_issue_reports` | `center_issue_report_comments` | `report_id` → `report_id` | `1 : N` | `CASCADE` / `CASCADE` | Stores chronological staff discussion comments attached to a center issue report. |
+| 81 | `users` | `center_issue_report_comments` | `user_id` → `user_id` | `1 : N` | `CASCADE` / `CASCADE` | Attributes each issue comment to its authenticated staff author. |
+| 82 | `resource_requests` | `resource_request_comments` | `request_id` → `request_id` | `1 : N` | `CASCADE` / `CASCADE` | Stores chronological logistics coordination comments attached to a resource request. |
+| 83 | `users` | `resource_request_comments` | `user_id` → `user_id` | `1 : N` | `CASCADE` / `CASCADE` | Attributes each resource request comment to its authenticated staff author. |
 
 ---
 

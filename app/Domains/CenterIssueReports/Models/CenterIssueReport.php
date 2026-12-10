@@ -139,4 +139,9 @@ class CenterIssueReport extends Model
     {
         return $this->belongsTo(CenterIssueReportStatus::class, 'status_id', 'status_id');
     }
+
+    public function comments()
+    {
+        return $this->hasMany(CenterIssueReportComment::class, 'report_id', 'report_id')->orderBy('created_at', 'asc');
+    }
 }

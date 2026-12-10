@@ -73,4 +73,9 @@ class ResourceRequest extends Model
     {
         return $this->belongsTo(ResourceRequestType::class, 'resource_type_id', 'type_id');
     }
+
+    public function comments()
+    {
+        return $this->hasMany(ResourceRequestComment::class, 'request_id', 'request_id')->orderBy('created_at', 'asc');
+    }
 }

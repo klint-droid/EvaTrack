@@ -13,6 +13,7 @@ use App\Domains\Authentication\Actions\UpdateUserAction;
 use App\Domains\Authentication\DTOs\CreateUserDTO;
 use App\Domains\Authentication\DTOs\UpdateProfileDTO;
 use App\Domains\Authentication\DTOs\UpdateUserDTO;
+use App\Domains\Authentication\Models\User;
 use App\Domains\Authentication\Repositories\UserRepositoryInterface;
 use App\Domains\Authentication\Requests\AssignCenterRequest;
 use App\Domains\Authentication\Requests\StoreUserRequest;
@@ -309,6 +310,65 @@ class UserController extends Controller
 
         return response()->json([
             'data' => $assignments,
+        ]);
+    }
+
+    /**
+     * Lightweight active staff directory for @mention tagging in comments.
+     */
+    public function mentionable(Request $request): JsonResponse
+    {
+        $search = trim((string) $request->query('q', ''));
+
+        $query = User::query()
+            ->with(['role:role_id,role_key,role_name', 'assignedCenter:evacuation_center_id,name'])
+            ->whereIn('role_id', [
+                User::ROLE_SUPER_ADMIN_ID,
+                User::ROLE_EVAC_ADMIN_ID,
+                User::ROLE_EVAC_PERSONNEL_ID,
+            ])
+            ->where(function ($q) {
+                $q->where('is_active', 1)->orWhereNull('is_active');
+            })
+            ->whereNull('deleted_at');
+
+        if ($search !== '') {
+            $like = '%' . $search . '%';
+            $query->where(function ($q) use ($like) {
+                $q->where('first_name', 'like', $like)
+                    ->orWhere('last_name', 'like', $like)
+                    ->orWhere('name', 'like', $like)
+                    ->orWhere('email', 'like', $like);
+            });
+        }
+
+        $users = $query
+            ->orderBy('first_name')
+            ->orderBy('last_name')
+            ->limit(50)
+            ->get()
+            ->map(function (User $u) {
+                $fullName = trim(($u->first_name ?? '') . ' ' . ($u->last_name ?? ''));
+                if ($fullName === '') {
+                    $fullName = $u->name ?: ($u->email ? explode('@', $u->email)[0] : $u->user_id);
+                }
+
+                return [
+                    'user_id'              => (string) $u->user_id,
+                    'name'                 => $fullName,
+                    'first_name'           => $u->first_name,
+                    'last_name'            => $u->last_name,
+                    'email'                => $u->email,
+                    'role_key'             => $u->role?->role_key,
+                    'role_name'            => $u->role?->role_name,
+                    'assigned_center_id'   => $u->assigned_center_id,
+                    'assigned_center_name' => $u->assignedCenter?->name,
+                ];
+            })
+            ->values();
+
+        return response()->json([
+            'data' => $users,
         ]);
     }
 }

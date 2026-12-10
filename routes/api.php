@@ -17,7 +17,9 @@ use App\Domains\AccommodationUnits\Controllers\AccommodationUnitController;
 use App\Domains\AccommodationUnits\Controllers\UnitAllocationController;
 use App\Domains\Households\Controllers\HouseholdMemberController;
 use App\Domains\ResourceRequests\Controllers\ResourceRequestController;
+use App\Domains\ResourceRequests\Controllers\ResourceRequestCommentController;
 use App\Domains\CenterIssueReports\Controllers\CenterIssueReportController;
+use App\Domains\CenterIssueReports\Controllers\CenterIssueReportCommentController;
 use App\Domains\ReferenceData\Controllers\AddressController;
 use App\Domains\EvacuationEvents\Controllers\DisasterTypeController;
 use App\Domains\EvacuationEvents\Controllers\SeverityLevelController;
@@ -59,6 +61,11 @@ Route::middleware('auth:sanctum')->group(function () {
 | USER MANAGEMENT ROUTES
 |--------------------------------------------------------------------------
 */
+
+// Staff mentionable directory for comment @tagging (accessible to all staff roles)
+Route::middleware(['auth:sanctum', 'role:super_admin,evac_admin,evac_personnel'])->group(function () {
+    Route::get('/users/mentionable', [UserController::class, 'mentionable']);
+});
 
 // User creation is exclusively restricted to Super Admin
 Route::middleware(['auth:sanctum', 'role:super_admin'])->group(function () {
@@ -198,6 +205,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/resource-requests', [ResourceRequestController::class, 'index']);
     Route::post('/resource-requests', [ResourceRequestController::class, 'store']);
     Route::get('/resource-requests/{id}', [ResourceRequestController::class, 'show']);
+    Route::get('/resource-requests/{id}/comments', [ResourceRequestCommentController::class, 'index']);
+    Route::post('/resource-requests/{id}/comments', [ResourceRequestCommentController::class, 'store']);
+    Route::delete('/resource-requests/{id}/comments/{commentId}', [ResourceRequestCommentController::class, 'destroy']);
     Route::patch('/resource-requests/{id}/status', [ResourceRequestController::class, 'updateStatus']);
     Route::delete('/resource-requests/{id}', [ResourceRequestController::class, 'destroy']);
 });
@@ -212,6 +222,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/center-issue-reports', [CenterIssueReportController::class, 'index']);
     Route::post('/center-issue-reports', [CenterIssueReportController::class, 'store']);
     Route::get('/center-issue-reports/{id}', [CenterIssueReportController::class, 'show']);
+    Route::get('/center-issue-reports/{id}/comments', [CenterIssueReportCommentController::class, 'index']);
+    Route::post('/center-issue-reports/{id}/comments', [CenterIssueReportCommentController::class, 'store']);
+    Route::delete('/center-issue-reports/{id}/comments/{commentId}', [CenterIssueReportCommentController::class, 'destroy']);
     Route::patch('/center-issue-reports/{id}', [CenterIssueReportController::class, 'update']);
     Route::patch('/center-issue-reports/{id}/status', [CenterIssueReportController::class, 'updateStatus']);
     Route::delete('/center-issue-reports/{id}', [CenterIssueReportController::class, 'destroy']);
