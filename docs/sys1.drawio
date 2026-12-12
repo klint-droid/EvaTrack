@@ -2210,7 +2210,7 @@
     </mxGraphModel>
   </diagram>
   <diagram id="N3jQnqYfFLdvh0mNtW6T" name="System Acrhitecture">
-    <mxGraphModel grid="0" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="1100" pageHeight="850" math="0" shadow="0">
+    <mxGraphModel dx="1571" dy="803" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="850" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -2273,6 +2273,11 @@
         <mxCell id="Dcmky8y4K_CWyKKbMJp2-68" edge="1" parent="1" source="Dcmky8y4K_CWyKKbMJp2-22" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#8A94A6;strokeWidth=1.25;fontSize=11;fontColor=#5A626E;defaultLabelBackgroundColor=page;labelPadding=0 4;startSize=8;endArrow=blockThin;endFill=1;endSize=7;" target="Dcmky8y4K_CWyKKbMJp2-25">
           <mxGeometry relative="1" as="geometry">
             <Array as="points" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pkO7YdKPHJa-YoiCoJGJ-1" connectable="0" parent="Dcmky8y4K_CWyKKbMJp2-68" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=1;fontColor=#5A626E;defaultLabelBackgroundColor=page;labelPadding=0 4;" value="API-based Report Retrieval" vertex="1">
+          <mxGeometry relative="1" x="-0.2952" y="1" as="geometry">
+            <mxPoint as="offset" />
           </mxGeometry>
         </mxCell>
         <mxCell id="Dcmky8y4K_CWyKKbMJp2-22" parent="1" style="rounded=1;whiteSpace=wrap;html=1;roundedPerimeter=1;strokeColor=#9DB8F2;strokeWidth=1;arcSize=18;fontSize=13;fontColor=#1B1F24;fillColor=#EEF4FF;" value="" vertex="1">
@@ -2464,6 +2469,11 @@
             </Array>
             <mxPoint x="543" y="298" as="sourcePoint" />
             <mxPoint x="543" y="428" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pkO7YdKPHJa-YoiCoJGJ-2" connectable="0" parent="Dcmky8y4K_CWyKKbMJp2-69" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=1;fontColor=#5A626E;defaultLabelBackgroundColor=page;labelPadding=0 4;" value="API-based Report Retrieval" vertex="1">
+          <mxGeometry relative="1" x="0.335" y="2" as="geometry">
+            <mxPoint as="offset" />
           </mxGeometry>
         </mxCell>
         <mxCell id="Dcmky8y4K_CWyKKbMJp2-71" edge="1" parent="1" source="Dcmky8y4K_CWyKKbMJp2-28" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;strokeColor=#8A94A6;strokeWidth=1.25;fontSize=11;fontColor=#5A626E;defaultLabelBackgroundColor=page;labelPadding=0 4;startSize=8;endArrow=blockThin;endFill=1;endSize=7;entryX=0;entryY=0.25;entryDx=0;entryDy=0;curved=0;" target="Dcmky8y4K_CWyKKbMJp2-51">
