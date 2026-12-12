@@ -2250,7 +2250,7 @@
           <mxGeometry height="49.2" width="50" x="77" y="142.73" as="geometry" />
         </mxCell>
         <mxCell id="Dcmky8y4K_CWyKKbMJp2-19" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=none;fillColor=#232F3D;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;fontStyle=0;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.mobile_client;labelPerimeter=1;" value="" vertex="1">
-          <mxGeometry height="207.37" width="109" x="64" y="418" as="geometry" />
+          <mxGeometry height="93.35" width="49.07" x="98.46000000000001" y="533.3199999999999" as="geometry" />
         </mxCell>
         <mxCell id="Dcmky8y4K_CWyKKbMJp2-20" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontSize=16;fontColor=#1B1F24;fontFamily=Verdana;" value="&lt;b&gt;Resident Mobile UI&lt;/b&gt;" vertex="1">
           <mxGeometry height="30" width="109" x="68.5" y="636.37" as="geometry" />
