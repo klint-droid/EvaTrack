@@ -502,13 +502,9 @@ class MambalingHouseholdSeeder extends Seeder
                 'address_id' => $addressId,
                 'street' => $hData['street'],
                 'barangay_id' => $barangayId,
-                'barangay_name' => $barangayName,
                 'sitio_id' => $sitioId,
-                'purok_sitio' => $purokSitioStr,
                 'purok_id' => $purokId,
                 'zipcode_id' => $zipcodeId,
-                'zip_code' => $zipCodeStr,
-                'full_address' => $fullAddressStr,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
@@ -524,12 +520,10 @@ class MambalingHouseholdSeeder extends Seeder
             // Create Household (Status: Fresh & Not Evacuated)
             $conn->table('households')->insert([
                 'household_id' => $householdId,
-                'household_code' => $householdId,
                 'household_name' => $householdName,
                 'address_id' => $addressId,
                 'contact_number' => $hData['contact'],
                 'emergency_contact' => $hData['emergency'],
-                'member_count' => $memberCount,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);

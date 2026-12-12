@@ -62,8 +62,8 @@ class BroadcastMetricsCalculator
             $householdsReached = $logs->pluck('household_id')->filter()->unique()->count();
         }
 
-        $readCount         = $recipients->whereNotNull('read_at')->count();
         $acknowledgedCount = $recipients->whereNotNull('acknowledged_at')->count();
+        $readCount         = $acknowledgedCount;
 
         $sentCount    = 0;
         $failedCount  = 0;

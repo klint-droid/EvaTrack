@@ -19,7 +19,6 @@ class NotificationLog extends Model
         'channel_id',
         'status_id',
         'sent_at',
-        'retry_count',
         'external_message_id',
     ];
 

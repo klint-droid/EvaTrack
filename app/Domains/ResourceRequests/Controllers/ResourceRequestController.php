@@ -37,7 +37,6 @@ class ResourceRequestController extends BaseApiController
                 'type_key',
                 'type_label',
                 'category',
-                'resource_type',
             ])->orderBy('type_id')->get(),
         ]);
     }

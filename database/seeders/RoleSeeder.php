@@ -15,19 +15,16 @@ class RoleSeeder extends Seeder
                 'role_id' => 1,
                 'role_key' => 'super_admin',
                 'role_name' => 'Super Admin',
-                'name' => 'Super Admin',
             ],
             [
                 'role_id' => 2,
                 'role_key' => 'evac_admin',
                 'role_name' => 'Evacuation Admin',
-                'name' => 'Evacuation Admin',
             ],
             [
                 'role_id' => 3,
                 'role_key' => 'evac_personnel',
                 'role_name' => 'Evacuation Personnel',
-                'name' => 'Evacuation Personnel',
             ],
         ];
 

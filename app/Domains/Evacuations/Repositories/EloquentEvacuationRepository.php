@@ -100,20 +100,7 @@ class EloquentEvacuationRepository implements EvacuationRepositoryInterface
 
     public function syncCenterOccupancy(string $centerId): void
     {
-        $totalOccupancy = (int) EvacuationRecord::where('center_id', $centerId)
-            ->where('household_status_id', HouseholdStatus::EVACUATED)
-            ->where(function ($q) {
-                $q->whereNull('event_id')
-                  ->orWhereHas('event', function ($eq) {
-                      $eq->whereNull('ended_at');
-                  });
-            })
-            ->sum('evacuated_count');
-
-        \Illuminate\Support\Facades\DB::connection('mysql_v2')
-            ->table('evacuation_centers')
-            ->where('evacuation_center_id', $centerId)
-            ->update(['current_occupancy' => $totalOccupancy]);
+        \Illuminate\Support\Facades\Cache::forget('all_centers_occupancy');
     }
 
     public function createEvacuatedMembers(EvacuationRecord $record, array $memberIds): void
@@ -226,20 +213,17 @@ class EloquentEvacuationRepository implements EvacuationRepositoryInterface
 
         $center = EvacuationCenter::where('evacuation_center_id', $centerId)->first();
 
-        if ($center && $center->current_event_id) {
-            $activeCenterEvent = DisasterEvent::where('event_id', $center->current_event_id)
-                ->whereNull('ended_at')
-                ->first();
+        if ($center) {
+            $activeCenterEvent = $center->activeEvents()->first();
             if ($activeCenterEvent) {
                 return (string) $activeCenterEvent->event_id;
             }
-            $center->update(['current_event_id' => null]);
         }
 
         $activeEvent = DisasterEvent::whereNull('ended_at')->latest('started_at')->first();
         if ($activeEvent) {
-            if ($center && $center->current_event_id !== $activeEvent->event_id) {
-                $center->update(['current_event_id' => $activeEvent->event_id]);
+            if ($center) {
+                $activeEvent->historicalCenters()->syncWithoutDetaching([$center->evacuation_center_id]);
             }
             return (string) $activeEvent->event_id;
         }

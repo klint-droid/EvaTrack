@@ -152,26 +152,17 @@ class AnalyticsExportService
      */
     public function getCenterIssueRecords(Request $request): array
     {
-        $query = CenterIssueReport::with(['center', 'reporter', 'handler', 'category', 'severityLevel', 'status']);
+        $query = CenterIssueReport::with(['center', 'reporter', 'handler', 'category', 'status']);
         $this->applyCenterScopedFilter($request, $query);
         $this->applyDateWindow($request, $query, 'created_at', true);
 
         return $query->latest()->get()->map(function ($item) {
-            $severityFallback = match ((int) $item->severity_id) {
-                1       => 'Low',
-                2       => 'Medium',
-                3       => 'High',
-                4       => 'Critical',
-                default => 'Unspecified',
-            };
-
             return [
                 'report_id'         => $item->report_id,
                 'evacuation_center' => $item->center?->name ?? '',
                 'category'          => $item->category?->category_label ?? '',
                 'title'             => $item->title ?? '',
                 'description'       => $item->description ?? '',
-                'severity'          => $item->severityLevel?->severity_label ?? $severityFallback,
                 'status'            => $item->status?->status_label ?? '',
                 'reported_by'       => $item->reporter?->name ?? '',
                 'handled_by'        => $item->handler?->name ?? '',
@@ -666,7 +657,7 @@ class AnalyticsExportService
     public function buildCenterIssues(Request $request): ExportReportPayload
     {
         $meta  = $this->getFilterMeta($request);
-        $query = CenterIssueReport::with(['center', 'reporter', 'handler', 'category', 'severityLevel', 'status']);
+        $query = CenterIssueReport::with(['center', 'reporter', 'handler', 'category', 'status']);
 
         $this->applyCenterScopedFilter($request, $query);
         $this->applyDateWindow($request, $query, 'created_at', true);
@@ -674,7 +665,7 @@ class AnalyticsExportService
         $items   = $query->latest()->get();
         $headers = [
             'Report ID', 'Evacuation Center', 'Category', 'Title', 'Description',
-            'Severity', 'Status', 'Reported By', 'Handled By', 'Date Reported', 'Date Updated',
+            'Status', 'Reported By', 'Handled By', 'Date Reported', 'Date Updated',
         ];
 
         $rows = [];
@@ -685,7 +676,6 @@ class AnalyticsExportService
                 $item->category?->category_label ?? '',
                 $item->title ?? '',
                 $item->description ?? '',
-                $item->severityLevel?->severity_label ?? '',
                 $item->status?->status_label ?? '',
                 $item->reporter?->name ?? '',
                 $item->handler?->name ?? '',
@@ -696,8 +686,8 @@ class AnalyticsExportService
 
         $totalsRows = [
             ['Total Reports', count($rows)],
-            ['Open',          count(array_filter($rows, fn ($r) => stripos((string) ($r[6] ?? ''), 'open') !== false))],
-            ['Resolved',      count(array_filter($rows, fn ($r) => stripos((string) ($r[6] ?? ''), 'resolved') !== false))],
+            ['Open',          count(array_filter($rows, fn ($r) => stripos((string) ($r[5] ?? ''), 'open') !== false))],
+            ['Resolved',      count(array_filter($rows, fn ($r) => stripos((string) ($r[5] ?? ''), 'resolved') !== false))],
         ];
 
         return new ExportReportPayload(

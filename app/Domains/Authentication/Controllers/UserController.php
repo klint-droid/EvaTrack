@@ -321,7 +321,7 @@ class UserController extends Controller
         $search = trim((string) $request->query('q', ''));
 
         $query = User::query()
-            ->with(['role:role_id,role_key,role_name', 'assignedCenter:evacuation_center_id,name'])
+            ->with(['role:role_id,role_key,role_name', 'currentAssignment.center:evacuation_center_id,name'])
             ->whereIn('role_id', [
                 User::ROLE_SUPER_ADMIN_ID,
                 User::ROLE_EVAC_ADMIN_ID,
@@ -337,7 +337,7 @@ class UserController extends Controller
             $query->where(function ($q) use ($like) {
                 $q->where('first_name', 'like', $like)
                     ->orWhere('last_name', 'like', $like)
-                    ->orWhere('name', 'like', $like)
+                    ->orWhereRaw("CONCAT(COALESCE(first_name, ''), ' ', COALESCE(last_name, '')) LIKE ?", [$like])
                     ->orWhere('email', 'like', $like);
             });
         }
@@ -362,7 +362,7 @@ class UserController extends Controller
                     'role_key'             => $u->role?->role_key,
                     'role_name'            => $u->role?->role_name,
                     'assigned_center_id'   => $u->assigned_center_id,
-                    'assigned_center_name' => $u->assignedCenter?->name,
+                    'assigned_center_name' => $u->currentAssignment?->center?->name,
                 ];
             })
             ->values();

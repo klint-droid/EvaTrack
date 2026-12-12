@@ -328,10 +328,9 @@ class EloquentAccommodationUnitRepository implements AccommodationUnitRepository
             }
 
             return UnitAllocation::create([
-                'evacuation_id'        => $evacuationId,
-                'unit_id'              => $unitId,
-                'assigned_by'          => $assignedByUserId,
-                'selected_by_resident' => false,
+                'evacuation_id' => $evacuationId,
+                'unit_id'       => $unitId,
+                'assigned_by'   => $assignedByUserId,
             ]);
         });
     }

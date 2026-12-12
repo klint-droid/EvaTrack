@@ -157,7 +157,6 @@ class NotificationService
             $rows = array_map(fn ($hid) => [
                 'notification_id' => $notification->notif_id,
                 'household_id'    => $hid,
-                'read_at'         => null,
                 'acknowledged_at' => null,
             ], $householdIds);
 
@@ -223,8 +222,11 @@ class NotificationService
             $this->dispatchPush($notification, $householdIds);
         }
 
-        // update status
-        $notification->update(['status' => 'sent']);
+        // update status & stamp last_sent_at
+        $notification->update([
+            'status'       => 'sent',
+            'last_sent_at' => now(),
+        ]);
     }
 
     public function resolveRecipients(string $targetFilter, ?string $centerId, ?string $eventId): array

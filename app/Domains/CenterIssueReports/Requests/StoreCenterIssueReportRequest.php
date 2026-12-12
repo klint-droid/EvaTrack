@@ -11,13 +11,6 @@ class StoreCenterIssueReportRequest extends FormRequest
         return true;
     }
 
-    protected function prepareForValidation()
-    {
-        if (!$this->severity) {
-            $this->merge(['severity' => 'medium']);
-        }
-    }
-
     public function rules(): array
     {
         return [
@@ -25,7 +18,6 @@ class StoreCenterIssueReportRequest extends FormRequest
             'category'             => 'required|in:incident,facility_issue,health_issue,safety_issue,other',
             'title'                => 'required|string|max:150',
             'description'          => 'nullable|string',
-            'severity'             => 'required|in:low,medium,high,critical',
             'attachments'          => 'nullable|array|max:10',
             'attachments.*'        => 'file|mimes:jpeg,png,jpg,gif,webp,mp4,mov,avi,wmv,webm|max:51200',
             'attachment'           => 'nullable|file|mimes:jpeg,png,jpg,gif,webp,mp4,mov,avi,wmv,webm|max:51200',

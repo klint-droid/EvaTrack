@@ -18,11 +18,9 @@ class UnitAllocation extends Model
         'evacuation_id',
         'unit_id',
         'assigned_by',
-        'selected_by_resident',
     ];
 
     protected $casts = [
-        'selected_by_resident' => 'boolean',
         'created_at' => 'datetime',
     ];
 

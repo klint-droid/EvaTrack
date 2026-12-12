@@ -44,7 +44,7 @@ class StoreResourceRequest extends FormRequest
             'category'         => 'nullable|string|in:resource,personnel,vehicle',
             'request_type'     => 'nullable|string|in:resource,personnel,vehicle',
             'request_category' => 'nullable|string|in:resource,personnel,vehicle',
-            'quantity'         => 'required|integer|min:1',
+            'quantity'         => 'required|integer|min:1|max:100000',
             'description'      => 'nullable|string',
         ];
     }

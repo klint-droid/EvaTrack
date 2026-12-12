@@ -63,24 +63,14 @@ class GenerateAnalyticsSnapshots extends Command
                     );
 
                 Analytic::create([
-
-                    'evacuation_event_id' =>
-                        $event->event_id,
-
-                    'evacuation_center_id' =>
-                        null,
-
-                    'snapshot_type' => 'hourly',
-
-                    ...$eventData,
-
-                    'recorded_at' => now(),
+                    'evacuation_event_id'  => $event->event_id,
+                    'evacuation_center_id' => null,
+                    'snapshot_type'        => 'hourly',
+                    ...$this->mapSnapshotCounts($eventData),
+                    'recorded_at'          => now(),
                 ]);
 
-                $centers = EvacuationCenter::where(
-                    'current_event_id',
-                    $event->event_id
-                )->get();
+                $centers = $event->historicalCenters()->get();
 
                 foreach ($centers as $center) {
 
@@ -93,18 +83,11 @@ class GenerateAnalyticsSnapshots extends Command
                         );
 
                     Analytic::create([
-
-                        'evacuation_event_id' =>
-                            $event->event_id,
-
-                        'evacuation_center_id' =>
-                            $center->evacuation_center_id,
-
-                        'snapshot_type' => 'hourly',
-
-                        ...$centerData,
-
-                        'recorded_at' => now(),
+                        'evacuation_event_id'  => $event->event_id,
+                        'evacuation_center_id' => $center->evacuation_center_id,
+                        'snapshot_type'        => 'hourly',
+                        ...$this->mapSnapshotCounts($centerData),
+                        'recorded_at'          => now(),
                     ]);
                 }
             }
@@ -138,5 +121,23 @@ class GenerateAnalyticsSnapshots extends Command
 
             $this->error($e->getMessage());
         }
+    }
+
+    private function mapSnapshotCounts(array $data): array
+    {
+        $pop = (int) ($data['total_population'] ?? 0);
+
+        return [
+            'total_population' => $pop,
+            'total_evacuees'   => $pop,
+            'total_households' => (int) ($data['total_households'] ?? 0),
+            'total_males'      => (int) ($data['male_count'] ?? 0),
+            'total_females'    => (int) ($data['female_count'] ?? 0),
+            'total_children'   => (int) ($data['children_count'] ?? 0),
+            'total_adults'     => (int) ($data['adult_count'] ?? 0),
+            'total_seniors'    => (int) ($data['elderly_count'] ?? 0),
+            'total_pwd'        => (int) ($data['pwd_count'] ?? 0),
+            'total_pregnant'   => (int) ($data['pregnant_count'] ?? 0),
+        ];
     }
 }

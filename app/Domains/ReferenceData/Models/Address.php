@@ -15,16 +15,21 @@ class Address extends Model
 
     protected $fillable = [
         'address_id',
-        'street_address', 
         'street',
-        'barangay_id', 
-        'barangay_name',
-        'sitio_id', 
-        'purok_sitio',
-        'purok_id', 
+        'house_number',
+        'barangay_id',
+        'sitio_id',
+        'purok_id',
         'zipcode_id',
-        'full_address',
+        'is_apartment',
+        'building_name',
+        'floor_number',
+        'unit_number',
+        'room_number',
+        'landmark',
     ];
+
+    protected $appends = ['full_address', 'purok_sitio', 'barangay_name'];
 
     protected $dates = ['created_at', 'updated_at', 'deleted_at'];
 
@@ -49,47 +54,64 @@ class Address extends Model
         return $this->belongsTo(ZipCode::class, 'zipcode_id', 'zipcode_id');
     }
 
-    // Accessor to get full address
-    public function getFullAddressAttribute()
+    public function getStreetAddressAttribute(): ?string
+    {
+        return $this->attributes['street'] ?? null;
+    }
+
+    public function getPurokSitioAttribute(): ?string
+    {
+        return $this->sitio?->sitio_name ?? $this->purok?->purok_name;
+    }
+
+    public function getBarangayNameAttribute(): ?string
+    {
+        return $this->barangay?->barangay_name;
+    }
+
+    public function getZipCodeAttribute(): ?string
+    {
+        return $this->getRelationValue('zipcode')?->zipcode;
+    }
+
+    // Accessor to derive full address dynamically from normalized columns & relations
+    public function getFullAddressAttribute(): string
     {
         $parts = [];
-        
-        if ($this->street_address) {
-            $parts[] = $this->street_address;
-        } elseif ($this->street) {
-            $parts[] = $this->street;
+
+        if (!empty($this->attributes['house_number'])) {
+            $parts[] = $this->attributes['house_number'];
         }
-        
+
+        if (!empty($this->attributes['street'])) {
+            $parts[] = $this->attributes['street'];
+        }
+
         if ($this->purok) {
-            $parts[] = "Purok {$this->purok->purok_name}";
+            $purokName = trim((string) $this->purok->purok_name);
+            $parts[] = stripos($purokName, 'purok') === 0 ? $purokName : "Purok {$purokName}";
         } elseif ($this->sitio) {
-            $parts[] = "Sitio {$this->sitio->sitio_name}";
-        } elseif ($this->purok_sitio) {
-            $parts[] = $this->purok_sitio;
+            $sitioName = trim((string) $this->sitio->sitio_name);
+            $parts[] = stripos($sitioName, 'sitio') === 0 ? $sitioName : "Sitio {$sitioName}";
         }
-        
+
         if ($this->barangay) {
             $parts[] = $this->barangay->barangay_name;
-        } elseif ($this->barangay_name) {
-            $parts[] = $this->barangay_name;
         }
-        
+
         if ($this->barangay && $this->barangay->city) {
             $parts[] = $this->barangay->city->city_name;
         }
-        
+
         if ($this->barangay && $this->barangay->city && $this->barangay->city->province) {
             $parts[] = $this->barangay->city->province->province_name;
         }
-        
-        if ($this->zipcode) {
-            $parts[] = $this->zipcode->zipcode;
+
+        $zipRelation = $this->getRelationValue('zipcode');
+        if ($zipRelation) {
+            $parts[] = $zipRelation->zipcode;
         }
 
-        if (!empty($parts)) {
-            return implode(', ', $parts);
-        }
-        
-        return $this->attributes['full_address'] ?? '';
+        return implode(', ', array_filter($parts));
     }
 }

@@ -61,15 +61,10 @@ class CreateHouseholdAction
                         'first_name'               => $m['first_name'],
                         'middle_name'              => $m['middle_name'] ?? null,
                         'last_name'                => $m['last_name'],
-                        'name'                     => $fullName,
                         'birth_date'               => $birthDate,
                         'gender_id'                => $genderId,
-                        'gender'                   => $genderLabel,
-                        'sex'                      => $m['sex'] ?? ($genderLabel ? strtoupper(substr($genderLabel, 0, 1)) : null),
                         'relationship_id'          => $relId,
-                        'relation'                 => $relLabel,
                         'civil_status_id'          => $civilId,
-                        'civil_status'             => $civilLabel,
                         'is_household_head'        => $isHead,
                         'can_report_for_household' => $isHead || !empty($m['can_report_for_household']) ? 1 : 0,
                         'is_senior'                => $isSenior,
@@ -99,8 +94,6 @@ class CreateHouseholdAction
 
                     $count++;
                 }
-
-                $household->update(['member_count' => $count]);
             }
 
             return $this->repository->findWithRelations($household->household_id);

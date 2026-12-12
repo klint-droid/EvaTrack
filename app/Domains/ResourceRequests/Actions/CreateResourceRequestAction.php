@@ -59,8 +59,10 @@ class CreateResourceRequestAction
                       ->orWhere(function ($eq) use ($requestRecord) {
                           $eq->where('role_id', User::ROLE_EVAC_ADMIN_ID)
                              ->where(function ($cq) use ($requestRecord) {
-                                 $cq->where('assigned_center_id', $requestRecord->evacuation_center_id)
-                                    ->orWhereNull('assigned_center_id');
+                                 $cq->assignedToCenter((string) $requestRecord->evacuation_center_id)
+                                    ->orWhere(function ($uq) {
+                                        $uq->unassigned();
+                                    });
                              });
                       });
                 })

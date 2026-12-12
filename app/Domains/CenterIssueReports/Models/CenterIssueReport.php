@@ -4,7 +4,6 @@ namespace App\Domains\CenterIssueReports\Models;
 
 use App\Domains\EvacuationCenters\Models\EvacuationCenter;
 use App\Domains\Authentication\Models\User;
-use App\Domains\EvacuationEvents\Models\SeverityLevel;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
@@ -24,7 +23,6 @@ class CenterIssueReport extends Model
         'category_id',
         'title',
         'description',
-        'severity_id',
         'status_id',
         'attachment_path',
     ];
@@ -128,11 +126,6 @@ class CenterIssueReport extends Model
     public function category()
     {
         return $this->belongsTo(CenterIssueCategory::class, 'category_id', 'category_id');
-    }
-
-    public function severityLevel()
-    {
-        return $this->belongsTo(SeverityLevel::class, 'severity_id', 'severity_id');
     }
 
     public function status()

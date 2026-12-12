@@ -14,8 +14,8 @@ class UpdateHouseholdRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'household_name' => 'sometimes|string|max:255',
-            'contact_number' => 'nullable|string|max:50',
+            'household_name' => 'sometimes|required|string|max:255',
+            'contact_number' => ['nullable', 'string', 'max:25', 'regex:/^[+]?[0-9\s\-()]{10,20}$/'],
             'barangay'       => 'nullable|string|max:255',
             'street'         => 'nullable|string|max:255',
             'purok'          => 'nullable|string|max:255',

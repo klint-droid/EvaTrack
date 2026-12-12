@@ -30,15 +30,10 @@ class HouseholdMember extends Model
         'first_name',
         'middle_name',
         'last_name',
-        'name',
         'birth_date',
         'gender_id',
-        'gender',
-        'sex',
         'relationship_id',
-        'relation',
         'civil_status_id',
-        'civil_status',
         'is_household_head',
         'can_report_for_household',
         'is_senior',
@@ -47,17 +42,24 @@ class HouseholdMember extends Model
         'contact_number',
         'occupation',
         'education_level_id',
-        'education_level',
         'is_graduate',
         'religion',
-        'special_needs',
     ];
 
-    protected $appends = ['vulnerable_groups', 'age'];
+    protected $appends = ['name', 'vulnerable_groups', 'age'];
 
     protected $casts = [
         'birth_date' => 'date',
     ];
+
+    public function getNameAttribute(): string
+    {
+        return trim(implode(' ', array_filter([
+            $this->attributes['first_name'] ?? null,
+            $this->attributes['middle_name'] ?? null,
+            $this->attributes['last_name'] ?? null,
+        ])));
+    }
 
     public function getAgeAttribute(): ?int
     {

@@ -89,11 +89,9 @@ class EvacPersonnelSeeder extends Seeder
                 'user_id' => $p['user_id'],
                 'first_name' => $p['first_name'],
                 'last_name' => $p['last_name'],
-                'name' => $p['name'],
                 'password' => $hashedPassword,
                 'role_id' => 3, // evac_personnel
                 'contact_number' => $p['contact_number'],
-                'assigned_center_id' => $assignedCenterId,
                 'is_active' => 1,
                 'updated_at' => now(),
             ];
@@ -105,6 +103,25 @@ class EvacPersonnelSeeder extends Seeder
             } else {
                 $userData['created_at'] = now();
                 $conn->table('users')->insert($userData);
+            }
+
+            if ($assignedCenterId) {
+                $hasActive = $conn->table('center_personnel_assignments')
+                    ->where('user_id', $p['user_id'])
+                    ->where('status', 'active')
+                    ->whereNull('relieved_at')
+                    ->exists();
+                if (! $hasActive) {
+                    $conn->table('center_personnel_assignments')->insert([
+                        'user_id' => $p['user_id'],
+                        'evacuation_center_id' => $assignedCenterId,
+                        'role_at_center' => 'personnel',
+                        'status' => 'active',
+                        'assigned_at' => now(),
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                }
             }
         }
 

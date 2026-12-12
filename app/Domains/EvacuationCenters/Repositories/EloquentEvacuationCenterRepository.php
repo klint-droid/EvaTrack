@@ -17,35 +17,6 @@ class EloquentEvacuationCenterRepository implements EvacuationCenterRepositoryIn
     {
         HouseholdStatus::ensureSeeded();
 
-        $clearedCenterIds = EvacuationCenter::whereNotNull('current_event_id')
-            ->whereDoesntHave('currentEvent', function ($q) {
-                $q->whereNull('ended_at');
-            })
-            ->pluck('evacuation_center_id');
-
-        if ($clearedCenterIds->isNotEmpty()) {
-            EvacuationCenter::whereIn('evacuation_center_id', $clearedCenterIds)
-                ->update(['current_event_id' => null]);
-
-            // Sync stored current_occupancy column for centers whose event just ended
-            foreach ($clearedCenterIds as $cid) {
-                $activeOccupancy = (int) EvacuationRecord::where('center_id', $cid)
-                    ->where('household_status_id', HouseholdStatus::EVACUATED)
-                    ->where(function ($q) {
-                        $q->whereNull('event_id')
-                          ->orWhereHas('event', function ($eq) {
-                              $eq->whereNull('ended_at');
-                          });
-                    })
-                    ->sum('evacuated_count');
-
-                \Illuminate\Support\Facades\DB::connection('mysql_v2')
-                    ->table('evacuation_centers')
-                    ->where('evacuation_center_id', $cid)
-                    ->update(['current_occupancy' => $activeOccupancy]);
-            }
-        }
-
         return EvacuationCenter::selectRaw("
                 evacuation_centers.*,
                 (
@@ -67,7 +38,7 @@ class EloquentEvacuationCenterRepository implements EvacuationCenterRepositoryIn
                       AND disaster_events.deleted_at IS NULL
                 ) as current_occupancy
             ")
-            ->with('currentEvent')
+            ->with('activeEvents')
             ->get();
     }
 
@@ -75,24 +46,27 @@ class EloquentEvacuationCenterRepository implements EvacuationCenterRepositoryIn
     {
         $this->clearCache();
 
+        $eventId = $data['current_event_id'] ?? null;
+        unset($data['current_event_id']);
+
         // If an active disaster event is currently ongoing, automatically attach new center
-        if (empty($data['current_event_id'])) {
+        if (empty($eventId)) {
             $activeEvent = \App\Domains\EvacuationEvents\Models\DisasterEvent::whereNull('ended_at')->latest('started_at')->first();
             if ($activeEvent) {
-                $data['current_event_id'] = $activeEvent->event_id;
+                $eventId = $activeEvent->event_id;
             }
         }
 
         $center = EvacuationCenter::create($data);
 
-        if (!empty($data['current_event_id'])) {
-            $event = \App\Domains\EvacuationEvents\Models\DisasterEvent::find($data['current_event_id']);
+        if (!empty($eventId)) {
+            $event = \App\Domains\EvacuationEvents\Models\DisasterEvent::find($eventId);
             if ($event) {
                 $event->historicalCenters()->syncWithoutDetaching([$center->evacuation_center_id]);
             }
         }
 
-        return $center;
+        return $center->load('activeEvents');
     }
 
     public function update(EvacuationCenter $center, array $data): EvacuationCenter

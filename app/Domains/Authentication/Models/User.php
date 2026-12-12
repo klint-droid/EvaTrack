@@ -41,7 +41,6 @@ class User extends Authenticatable
         'password',
         'role_id',
         'contact_number',
-        'assigned_center_id',
         'is_active',
         'household_id',
         'profile_photo',
@@ -66,18 +65,15 @@ class User extends Authenticatable
         'password',
         'remember_token',
         'temp_password',
-        'security_answer_1',
-        'security_answer_2',
     ];
     protected function casts(): array
     {
         return [
-            'is_active'          => 'boolean',
-            'created_at'         => 'datetime',
-            'deleted_at'         => 'datetime',
-            'password'           => 'hashed',
-            'assigned_center_id' => 'string',
-            'role_id'            => 'integer',
+            'is_active'  => 'boolean',
+            'created_at' => 'datetime',
+            'deleted_at' => 'datetime',
+            'password'   => 'hashed',
+            'role_id'    => 'integer',
         ];
     }
 
@@ -113,9 +109,56 @@ class User extends Authenticatable
     {
         return $this->belongsTo(Household::class, 'household_id', 'household_id');
     }
+    /**
+     * Computed active evacuation center ID from center_personnel_assignments (Single Source of Truth).
+     */
+    public function getAssignedCenterIdAttribute(): ?string
+    {
+        $assignment = $this->relationLoaded('currentPersonnelAssignment')
+            ? $this->getRelation('currentPersonnelAssignment')
+            : ($this->relationLoaded('currentAssignment')
+                ? $this->getRelation('currentAssignment')
+                : $this->currentAssignment()->first());
+
+        $centerId = $assignment?->evacuation_center_id;
+
+        return $centerId !== null && $centerId !== '' ? (string) $centerId : null;
+    }
+
+    /**
+     * Active evacuation center resolved through center_personnel_assignments (SSOT).
+     */
     public function assignedCenter()
     {
-        return $this->belongsTo(EvacuationCenter::class, 'assigned_center_id');
+        return $this->hasOneThrough(
+            EvacuationCenter::class,
+            CenterPersonnelAssignment::class,
+            'user_id',
+            'evacuation_center_id',
+            'user_id',
+            'evacuation_center_id'
+        )
+            ->where('center_personnel_assignments.status', 'active')
+            ->whereNull('center_personnel_assignments.relieved_at')
+            ->orderByDesc('center_personnel_assignments.assignment_id');
+    }
+
+    /**
+     * Scope users currently assigned to a given evacuation center.
+     */
+    public function scopeAssignedToCenter($query, string $centerId)
+    {
+        return $query->whereHas('currentAssignment', function ($q) use ($centerId) {
+            $q->where('evacuation_center_id', $centerId);
+        });
+    }
+
+    /**
+     * Scope users with no active center assignment.
+     */
+    public function scopeUnassigned($query)
+    {
+        return $query->whereDoesntHave('currentAssignment');
     }
 
     /**
@@ -188,37 +231,22 @@ class User extends Authenticatable
             return true;
         }
 
-        if ((string) $this->assigned_center_id === (string) $centerId) {
-            return true;
-        }
-
-        if ($this->relationLoaded('currentAssignment')) {
-            return $this->currentAssignment && (string) $this->currentAssignment->evacuation_center_id === (string) $centerId;
-        }
-
-        return false;
+        return $this->assigned_center_id !== null
+            && (string) $this->assigned_center_id === (string) $centerId;
     }
 
     public function isAssigned()
     {
-        if (!is_null($this->assigned_center_id)) {
-            return true;
-        }
-
-        if ($this->relationLoaded('currentAssignment')) {
-            return !is_null($this->currentAssignment);
-        }
-
-        return false;
+        return !is_null($this->assigned_center_id);
     }
 
     public function verifiedEvacuationRecords(){
-        return $this->hasMany(EvacuationRecord::class, 'user_id', 'user_id')->whereNotNull('verified_at');
+        return $this->hasMany(EvacuationRecord::class, 'verified_by', 'user_id')->whereNotNull('verified_at');
     }
 
     public function assignedUnitAllocations()
     {
-        return $this->hasMany(UnitAllocation::class, 'user_id', 'user_id');
+        return $this->hasMany(UnitAllocation::class, 'assigned_by', 'user_id');
     }
 
     public function reportedIssues()

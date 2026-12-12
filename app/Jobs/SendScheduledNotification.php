@@ -51,7 +51,6 @@ class SendScheduledNotification implements ShouldQueue
                 $newRows = array_map(fn ($hid) => [
                     'notification_id' => $notification->notif_id,
                     'household_id'    => $hid,
-                    'read_at'         => null,
                     'acknowledged_at' => null,
                 ], $newHids);
                 NotificationRecipient::insert($newRows);

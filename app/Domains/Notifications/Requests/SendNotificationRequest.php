@@ -14,7 +14,7 @@ class SendNotificationRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'message'              => 'required|string|max:1000',
+            'message'              => 'required|string|max:2500',
             'channel'              => 'required|in:sms,push,both',
             'target_filter'        => 'required|in:all,evacuated,not_evacuated',
             'evacuation_event_id'  => 'nullable|exists:evacuation_events,event_id',

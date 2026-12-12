@@ -215,51 +215,33 @@ class ExternalHouseholdService
         if ($addressId) {
             $address = Address::find($addressId);
             if ($address) {
-                if ($street) {
-                    $address->street = $street;
-                    $address->street_address = $street;
-                }
+                if ($street) $address->street = $street;
                 if ($barangayId) $address->barangay_id = $barangayId;
-                if ($barangayName) $address->barangay_name = $barangayName;
                 if ($sitioId) $address->sitio_id = $sitioId;
-                if ($sitioName) $address->purok_sitio = $sitioName;
                 if ($purokId) $address->purok_id = $purokId;
-                if (!empty($fullAddress)) $address->full_address = $fullAddress;
                 $address->save();
             }
         } elseif (!empty($fullAddress) || $barangayId || $street) {
             $newId = ((int) Address::max('address_id')) + 1;
             $address = Address::create([
-                'address_id'     => $newId,
-                'street'         => $street,
-                'street_address' => $street,
-                'barangay_id'    => $barangayId,
-                'barangay_name'  => $barangayName,
-                'sitio_id'       => $sitioId,
-                'purok_id'       => $purokId,
-                'purok_sitio'    => $sitioName ?: $purokName,
-                'full_address'   => $fullAddress,
+                'address_id'  => $newId,
+                'street'      => $street,
+                'barangay_id' => $barangayId,
+                'sitio_id'    => $sitioId,
+                'purok_id'    => $purokId,
             ]);
             $addressId = $newId;
         }
 
-        // 2. Resolve member count
+        // 2. Upsert Household into local database
         $membersData = $item['members'] ?? [];
-        $memberCount = is_array($membersData) && count($membersData) > 0
-            ? count($membersData)
-            : (int) ($item['member_count'] ?? 0);
-
-        // 3. Upsert Household into local database
         $household = Household::updateOrCreate(
             ['household_id' => $householdId],
             [
-                'household_code'    => $item['household_code'] ?? $householdId,
-                'household_number'  => $item['household_number'] ?? null,
                 'household_name'    => $item['household_name'] ?? 'Unknown Household',
                 'contact_number'    => $item['contact_number'] ?? null,
                 'emergency_contact' => $item['emergency_contact'] ?? null,
                 'email'             => $item['email'] ?? null,
-                'member_count'      => $memberCount,
                 'address_id'        => $addressId,
             ]
         );
@@ -404,24 +386,19 @@ class ExternalHouseholdService
                         'first_name'               => $firstName,
                         'middle_name'              => $middleName,
                         'last_name'                => $lastName,
-                        'name'                     => $fullName,
                         'birth_date'               => $birthDate,
                         'gender_id'                => $genderId,
-                        'gender'                   => $genderLabel,
-                        'sex'                      => $sexChar,
                         'relationship_id'          => $relationshipId,
-                        'relation'                 => $relationLabel,
                         'civil_status_id'          => $civilStatusId,
-                        'civil_status'             => $civilLabel,
                         'is_household_head'        => $isHead ? 1 : 0,
                         'can_report_for_household' => !empty($m['can_report_for_household']) || $isHead ? 1 : 0,
+                        'is_senior'                => $isSenior,
                         'is_pwd'                   => $isPwd,
                         'is_pregnant'              => $isPregnant,
                         'contact_number'           => $m['contact_number'] ?? null,
                         'occupation'               => $m['occupation'] ?? null,
-                        'education_level'          => $m['education_level'] ?? null,
+                        'education_level_id'       => $m['education_level_id'] ?? null,
                         'religion'                 => $m['religion'] ?? null,
-                        'special_needs'            => $m['special_needs'] ?? null,
                     ]
                 );
 

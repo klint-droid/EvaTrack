@@ -21,7 +21,7 @@ class AuthController extends Controller
     public function currentUser(Request $request)
     {
         return response()->json(
-            new UserResource($request->user()->load(['role', 'assignedCenter']))
+            new UserResource($request->user()->load(['role', 'currentAssignment.center', 'currentPersonnelAssignment.center']))
         );
     }
 
@@ -88,7 +88,7 @@ class AuthController extends Controller
 
         return response()->json([
             'token' => $token,
-            'user'  => new UserResource($user->load(['role', 'assignedCenter', 'currentPersonnelAssignment.center'])),
+            'user'  => new UserResource($user->load(['role', 'currentAssignment.center', 'currentPersonnelAssignment.center'])),
         ])->withCookie($cookie);
     }
 

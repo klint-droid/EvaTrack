@@ -16,6 +16,7 @@ class Notification extends Model
     const UPDATED_AT = null;
 
     protected $fillable = [
+        'title',
         'message',
         'sent_by',
         'evacuation_event_id',

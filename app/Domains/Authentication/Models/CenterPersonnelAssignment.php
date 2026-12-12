@@ -23,7 +23,6 @@ class CenterPersonnelAssignment extends Model
         'evacuation_center_id',
         'assigned_by',
         'event_id',
-        'role_at_center',
         'status',
         'assigned_at',
         'relieved_at',

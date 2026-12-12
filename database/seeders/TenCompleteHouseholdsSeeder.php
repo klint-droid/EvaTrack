@@ -217,12 +217,8 @@ class TenCompleteHouseholdsSeeder extends Seeder
                 'address_id' => $addressId,
                 'street' => $hData['street'],
                 'barangay_id' => $barangayId,
-                'barangay_name' => $barangayName,
                 'sitio_id' => $sitioId,
-                'purok_sitio' => $sitioName,
                 'zipcode_id' => $zipcodeId,
-                'zip_code' => $zipCodeStr,
-                'full_address' => $fullAddressStr,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
@@ -233,7 +229,6 @@ class TenCompleteHouseholdsSeeder extends Seeder
                 'address_id' => $addressId,
                 'contact_number' => $hData['contact'],
                 'emergency_contact' => $hData['emergency'],
-                'member_count' => count($hData['members']),
             ]);
 
             $insertedHouseholds++;

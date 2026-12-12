@@ -21,9 +21,9 @@ class EloquentUserRepository implements UserRepositoryInterface
     public function paginateWithFilters(?string $search, ?string $role, array $allowedRoles, int $perPage = 10, string $status = 'active'): LengthAwarePaginator
     {
         $query = match ($status) {
-            'archived' => User::onlyTrashed()->with(['role', 'assignedCenter', 'currentPersonnelAssignment.center']),
-            'all'      => User::withTrashed()->with(['role', 'assignedCenter', 'currentPersonnelAssignment.center']),
-            default    => User::with(['role', 'assignedCenter', 'currentPersonnelAssignment.center']),
+            'archived' => User::onlyTrashed()->with(['role', 'currentAssignment.center', 'currentPersonnelAssignment.center']),
+            'all'      => User::withTrashed()->with(['role', 'currentAssignment.center', 'currentPersonnelAssignment.center']),
+            default    => User::with(['role', 'currentAssignment.center', 'currentPersonnelAssignment.center']),
         };
 
         // Scope to caller's allowed roles
@@ -72,7 +72,7 @@ class EloquentUserRepository implements UserRepositoryInterface
      */
     public function findById(string $id): ?User
     {
-        return User::with(['role', 'assignedCenter', 'currentPersonnelAssignment.center'])->find($id);
+        return User::with(['role', 'currentAssignment.center', 'currentPersonnelAssignment.center'])->find($id);
     }
 
     /**
@@ -81,7 +81,7 @@ class EloquentUserRepository implements UserRepositoryInterface
     public function findTrashedById(string $id): ?User
     {
         return User::onlyTrashed()
-            ->with(['role', 'assignedCenter', 'currentPersonnelAssignment.center'])
+            ->with(['role', 'currentAssignment.center', 'currentPersonnelAssignment.center'])
             ->find($id);
     }
 
@@ -99,7 +99,7 @@ class EloquentUserRepository implements UserRepositoryInterface
     public function create(array $data): User
     {
         $user = User::create($data);
-        return $user->load(['role', 'assignedCenter', 'currentPersonnelAssignment.center']);
+        return $user->load(['role', 'currentAssignment.center', 'currentPersonnelAssignment.center']);
     }
 
     /**
@@ -108,14 +108,14 @@ class EloquentUserRepository implements UserRepositoryInterface
     public function update(User $user, array $data): User
     {
         $user->update($data);
-        return $user->load(['role', 'assignedCenter', 'currentPersonnelAssignment.center']);
+        return $user->load(['role', 'currentAssignment.center', 'currentPersonnelAssignment.center']);
     }
 
     /**
      * Archive (soft-delete) the user instead of hard-deleting:
      * - Deactivates account (`is_active = false`)
      * - Revokes all active Sanctum API tokens
-     * - Relieves active center assignment and clears `assigned_center_id`
+     * - Relieves active center assignment in center_personnel_assignments
      * - Sets `deleted_at` via Eloquent SoftDeletes
      */
     public function delete(User $user): bool
@@ -124,14 +124,15 @@ class EloquentUserRepository implements UserRepositoryInterface
 
         CenterPersonnelAssignment::where('user_id', $user->user_id)
             ->where('status', 'active')
+            ->whereNull('relieved_at')
             ->update([
-                'status'      => 'relieved',
+                'status'      => 'completed',
                 'relieved_at' => now(),
+                'remarks'     => 'Relieved automatically upon account archiving',
             ]);
 
         $user->forceFill([
-            'is_active'          => false,
-            'assigned_center_id' => null,
+            'is_active' => false,
         ])->save();
 
         return (bool) $user->delete();
@@ -145,7 +146,7 @@ class EloquentUserRepository implements UserRepositoryInterface
         $user->restore();
         $user->forceFill(['is_active' => true])->save();
 
-        return $user->fresh(['role', 'assignedCenter', 'currentPersonnelAssignment.center']);
+        return $user->fresh(['role', 'currentAssignment.center', 'currentPersonnelAssignment.center']);
     }
 
     /**

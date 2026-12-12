@@ -23,25 +23,20 @@ class Analytic extends Model
     public $timestamps = false;
 
     protected $fillable = [
-
         'evacuation_event_id',
         'evacuation_center_id',
-
         'snapshot_type',
         'recorded_at',
-
         'total_population',
         'total_households',
-
-        'children_count',
-        'adult_count',
-        'elderly_count',
-
-        'pwd_count',
-        'pregnant_count',
-
-        'male_count',
-        'female_count',
+        'total_evacuees',
+        'total_children',
+        'total_adults',
+        'total_seniors',
+        'total_pwd',
+        'total_pregnant',
+        'total_males',
+        'total_females',
     ];
 
     protected $casts = [

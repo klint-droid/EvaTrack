@@ -127,7 +127,6 @@ class EloquentHouseholdRepository implements HouseholdRepositoryInterface
             'household_name' => $dto->householdName,
             'contact_number' => $dto->contactNumber,
             'address_id'     => $dto->addressId,
-            'member_count'   => $dto->memberCount ?? 0,
         ]);
     }
 
@@ -141,12 +140,20 @@ class EloquentHouseholdRepository implements HouseholdRepositoryInterface
         ]));
 
         if ($household->address) {
-            $household->address->update(array_filter([
-                'barangay_name' => $dto->barangay,
-                'street'        => $dto->street,
-                'purok_sitio'   => $dto->purok,
-                'full_address'  => $dto->fullAddress,
-            ]));
+            $updates = array_filter([
+                'street' => $dto->street,
+            ]);
+            if (!empty($dto->barangay)) {
+                $brgyId = \App\Domains\ReferenceData\Models\Barangay::where('barangay_name', 'like', "%{$dto->barangay}%")->value('barangay_id');
+                if ($brgyId) $updates['barangay_id'] = $brgyId;
+            }
+            if (!empty($dto->purok)) {
+                $sitioId = \App\Domains\ReferenceData\Models\Sitio::where('sitio_name', 'like', "%{$dto->purok}%")->value('sitio_id');
+                if ($sitioId) $updates['sitio_id'] = $sitioId;
+            }
+            if (!empty($updates)) {
+                $household->address->update($updates);
+            }
         }
 
         return $household;
@@ -166,11 +173,17 @@ class EloquentHouseholdRepository implements HouseholdRepositoryInterface
 
     public function createAddress(Household $household, HouseholdDTO $dto): void
     {
+        $brgyId = !empty($dto->barangay)
+            ? \App\Domains\ReferenceData\Models\Barangay::where('barangay_name', 'like', "%{$dto->barangay}%")->value('barangay_id')
+            : null;
+        $sitioId = !empty($dto->purok)
+            ? \App\Domains\ReferenceData\Models\Sitio::where('sitio_name', 'like', "%{$dto->purok}%")->value('sitio_id')
+            : null;
+
         $address = Address::create([
-            'barangay_name' => $dto->barangay,
-            'street'        => $dto->street,
-            'purok_sitio'   => $dto->purok,
-            'full_address'  => $dto->fullAddress,
+            'barangay_id' => $brgyId,
+            'sitio_id'    => $sitioId,
+            'street'      => $dto->street,
         ]);
 
         $household->update(['address_id' => $address->address_id]);

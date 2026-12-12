@@ -81,7 +81,7 @@ class EloquentResourceRequestRepository implements ResourceRequestRepositoryInte
         if ($filter->q !== null) {
             $search = $filter->q;
             $query->where(function ($q) use ($search) {
-                $q->where('resource_type', 'LIKE', "%{$search}%")
+                $q->where('item_name', 'LIKE', "%{$search}%")
                   ->orWhere('description', 'LIKE', "%{$search}%")
                   ->orWhere('request_id', 'LIKE', "%{$search}%")
                   ->orWhereHas('type', fn($tq) => $tq->where('type_label', 'LIKE', "%{$search}%"));

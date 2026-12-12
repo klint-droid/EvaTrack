@@ -60,8 +60,7 @@ class CreateCenterIssueReportAction
             $center = $report->center ?: EvacuationCenter::find($report->evacuation_center_id);
             $centerName = $center ? $center->name : 'an evacuation center';
 
-            $categoryName = $report->category?->category_name ?? 'General Issue';
-            $severityName = $report->severityLevel?->severity_name ?? 'Medium';
+            $categoryName = $report->category?->category_label ?? 'General Issue';
             $issueTitle = trim((string) $report->title) ?: 'Untitled Issue';
 
             // Active Super Admins + Evacuation Admins associated with this center (or system-wide)
@@ -73,22 +72,23 @@ class CreateCenterIssueReportAction
                       ->orWhere(function ($eq) use ($report) {
                           $eq->where('role_id', User::ROLE_EVAC_ADMIN_ID)
                              ->where(function ($cq) use ($report) {
-                                 $cq->where('assigned_center_id', $report->evacuation_center_id)
-                                    ->orWhereNull('assigned_center_id');
+                                 $cq->assignedToCenter((string) $report->evacuation_center_id)
+                                    ->orWhere(function ($uq) {
+                                        $uq->unassigned();
+                                    });
                              });
                       });
                 })
                 ->get();
 
             $title = 'New Center Issue Reported';
-            $message = "{$reporterName} reported a [{$severityName}] issue: \"{$issueTitle}\" at {$centerName}.";
+            $message = "{$reporterName} reported a [{$categoryName}] issue: \"{$issueTitle}\" at {$centerName}.";
             $data = [
                 'report_id'    => (string) $report->report_id,
                 'center_id'    => (string) $report->evacuation_center_id,
                 'center_name'  => $centerName,
                 'title'        => $issueTitle,
                 'category'     => $categoryName,
-                'severity'     => $severityName,
                 'reported_by'  => $reporterName,
                 'link'         => '/center-issue-reports',
             ];

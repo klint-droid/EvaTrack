@@ -16,8 +16,8 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  * Class AssignCenterAction
  *
  * Adheres to Single Responsibility Principle (SRP).
- * Validates center assignment authorization, logs assignments in center_personnel_assignments,
- * maintains backwards-compatible users.assigned_center_id, and notifies personnel via in-app & SMS.
+ * Validates center assignment authorization, logs assignments in center_personnel_assignments
+ * (Single Source of Truth), and notifies personnel via in-app & SMS.
  */
 class AssignCenterAction
 {
@@ -38,24 +38,18 @@ class AssignCenterAction
             throw new HttpException(403, 'You cannot assign a super admin');
         }
 
-        // Idempotent check: if already assigned to this center and active assignment exists
-        if ($targetUser->assigned_center_id === $assignedCenterId) {
-            $hasActiveAssignment = CenterPersonnelAssignment::where('user_id', $targetUser->user_id)
-                ->where('evacuation_center_id', $assignedCenterId)
-                ->active()
-                ->exists();
+        $currentAssignment = $targetUser->currentAssignment()->first();
+        $oldCenterId = $currentAssignment?->evacuation_center_id;
 
-            if ($hasActiveAssignment || empty($assignedCenterId)) {
-                return [
-                    'user'             => $targetUser->loadMissing(['role', 'assignedCenter', 'currentPersonnelAssignment.center']),
-                    'already_assigned' => true,
-                ];
-            }
+        // Idempotent check: if already assigned to this center (or already unassigned)
+        if ($oldCenterId === $assignedCenterId) {
+            return [
+                'user'             => $targetUser->loadMissing(['role', 'currentAssignment.center', 'currentPersonnelAssignment.center']),
+                'already_assigned' => true,
+            ];
         }
 
-        $oldCenterId = $targetUser->assigned_center_id;
-
-        $updated = DB::connection('mysql_v2')->transaction(function () use ($authUser, $targetUser, $assignedCenterId) {
+        DB::connection('mysql_v2')->transaction(function () use ($authUser, $targetUser, $assignedCenterId) {
             if (!empty($assignedCenterId)) {
                 // Verify target center exists
                 $center = EvacuationCenter::find($assignedCenterId);
@@ -72,20 +66,14 @@ class AssignCenterAction
                         'remarks'     => "Transferred to center {$assignedCenterId} ({$center->name}) by {$authUser->user_id}",
                     ]);
 
-                // 2. Create new active assignment record
+                // 2. Create new active assignment record (Single Source of Truth)
                 CenterPersonnelAssignment::create([
                     'user_id'              => $targetUser->user_id,
                     'evacuation_center_id' => $assignedCenterId,
                     'assigned_by'          => $authUser->user_id,
                     'event_id'             => $center->current_event_id,
-                    'role_at_center'       => 'personnel',
                     'status'               => 'active',
                     'assigned_at'          => now(),
-                ]);
-
-                // 3. Keep users.assigned_center_id in sync
-                return $this->userRepository->update($targetUser, [
-                    'assigned_center_id' => $assignedCenterId,
                 ]);
             } else {
                 // Unassignment / Relieving
@@ -96,18 +84,16 @@ class AssignCenterAction
                         'relieved_at' => now(),
                         'remarks'     => "Relieved from assignment by {$authUser->user_id}",
                     ]);
-
-                return $this->userRepository->update($targetUser, [
-                    'assigned_center_id' => null,
-                ]);
             }
         });
 
+        $updated = $targetUser->fresh(['role', 'currentAssignment.center', 'currentPersonnelAssignment.center']) ?? $targetUser;
+
         // Send notifications (In-app + SMS)
-        $this->notifyPersonnel($authUser, $targetUser, $assignedCenterId, $oldCenterId);
+        $this->notifyPersonnel($authUser, $updated, $assignedCenterId, $oldCenterId);
 
         return [
-            'user'             => $updated->load(['role', 'assignedCenter', 'currentPersonnelAssignment.center']),
+            'user'             => $updated,
             'already_assigned' => false,
         ];
     }

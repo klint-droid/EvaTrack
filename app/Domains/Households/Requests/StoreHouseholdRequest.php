@@ -16,7 +16,7 @@ class StoreHouseholdRequest extends FormRequest
     {
         return [
             'household_name' => 'required|string|max:255',
-            'contact_number' => 'nullable|string|max:50',
+            'contact_number' => ['nullable', 'string', 'max:25', 'regex:/^[+]?[0-9\s\-()]{10,20}$/'],
             'address_id'     => [
                 'nullable',
                 function ($attribute, $value, $fail) {
@@ -35,7 +35,7 @@ class StoreHouseholdRequest extends FormRequest
             'members.*.first_name'           => 'required_with:members|string|max:100',
             'members.*.middle_name'          => 'nullable|string|max:100',
             'members.*.last_name'            => 'required_with:members|string|max:100',
-            'members.*.birth_date'           => 'required_with:members|date',
+            'members.*.birth_date'           => 'required_with:members|date|before_or_equal:today|after:1900-01-01',
             'members.*.gender_id'            => 'nullable|integer',
             'members.*.gender'               => 'nullable|string|max:20',
             'members.*.sex'                  => 'nullable|string|max:1',

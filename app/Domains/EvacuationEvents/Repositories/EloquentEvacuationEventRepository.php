@@ -43,7 +43,7 @@ class EloquentEvacuationEventRepository implements EvacuationEventRepositoryInte
 
     public function getActiveEvent(): ?DisasterEvent
     {
-        return DisasterEvent::with(['primaryType', 'types', 'evacuationCenters'])
+        return DisasterEvent::with(['primaryType', 'evacuationCenters'])
             ->whereNull('ended_at')
             ->latest('started_at')
             ->first();
@@ -51,7 +51,7 @@ class EloquentEvacuationEventRepository implements EvacuationEventRepositoryInte
 
     public function getPublicActiveEvents(): Collection
     {
-        return DisasterEvent::with(['primaryType', 'severity', 'types', 'evacuationCenters', 'historicalCenters'])
+        return DisasterEvent::with(['primaryType', 'severity', 'evacuationCenters', 'historicalCenters'])
             ->whereNull('ended_at')
             ->latest('started_at')
             ->get();
@@ -66,7 +66,6 @@ class EloquentEvacuationEventRepository implements EvacuationEventRepositoryInte
     {
         return DB::connection('mysql_v2')->transaction(function () use ($event) {
             \App\Domains\Households\Models\HouseholdStatus::ensureSeeded();
-            EvacuationCenter::where('current_event_id', $event->event_id)->update(['current_event_id' => null]);
             Cache::forget('all_centers_occupancy');
 
             $evacIds = EvacuationRecord::where('event_id', $event->event_id)->pluck('evacuation_id')->toArray();
@@ -88,32 +87,20 @@ class EloquentEvacuationEventRepository implements EvacuationEventRepositoryInte
 
     public function assignCenters(DisasterEvent $event, array $centerIds): void
     {
-        EvacuationCenter::whereIn('evacuation_center_id', $centerIds)
-            ->update([
-                'current_event_id' => $event->event_id
-            ]);
-            
         $event->historicalCenters()->syncWithoutDetaching($centerIds);
-        
+
         Cache::forget('all_centers_occupancy');
     }
 
     public function unassignCenter(string $centerId): void
     {
         $center = EvacuationCenter::where('evacuation_center_id', $centerId)->firstOrFail();
-        $event_id = $center->current_event_id;
+        $event = $center->activeEvents()->first();
 
-        $center->update([
-            'current_event_id' => null
-        ]);
-        
-        if ($event_id) {
-            $event = DisasterEvent::find($event_id);
-            if ($event && !$event->ended_at) {
-                $event->historicalCenters()->detach($centerId);
-            }
+        if ($event && !$event->ended_at) {
+            $event->historicalCenters()->detach($centerId);
         }
-        
+
         Cache::forget('all_centers_occupancy');
     }
 }

@@ -51,8 +51,6 @@ class DisasterEvent extends Model
         });
 
         static::deleting(function ($event) {
-            EvacuationCenter::where('current_event_id', $event->event_id)->update(['current_event_id' => null]);
-            
             $evacIds = EvacuationRecord::where('event_id', $event->event_id)->pluck('evacuation_id')->toArray();
             if (!empty($evacIds)) {
                 EvacuationRecord::whereIn('evacuation_id', $evacIds)->update([
@@ -74,19 +72,14 @@ class DisasterEvent extends Model
         return $this->belongsTo(DisasterType::class, 'type_id', 'type_id');
     }
 
-    public function types()
-    {
-        return $this->belongsToMany(
-            DisasterType::class,
-            'disaster_event_types',
-            'event_id',
-            'type_id'
-        );
-    }
-
     public function evacuationCenters()
     {
-        return $this->hasMany(EvacuationCenter::class, 'current_event_id', 'event_id');
+        return $this->belongsToMany(
+            EvacuationCenter::class,
+            'event_center_history',
+            'event_id',
+            'evacuation_center_id'
+        )->withTimestamps();
     }
 
     public function historicalCenters()

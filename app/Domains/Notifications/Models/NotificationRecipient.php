@@ -15,12 +15,10 @@ class NotificationRecipient extends Model
     protected $fillable = [
         'notification_id',
         'household_id',
-        'read_at',
         'acknowledged_at',
     ];
 
     protected $casts = [
-        'read_at' => 'datetime',
         'acknowledged_at' => 'datetime',
     ];
 

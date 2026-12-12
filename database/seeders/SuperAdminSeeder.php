@@ -21,11 +21,9 @@ class SuperAdminSeeder extends Seeder
             $conn->table('users')->where('user_id', $userId)->update([
                 'first_name' => 'System',
                 'last_name' => 'Super Admin',
-                'name' => 'System Super Admin',
                 'password' => Hash::make($password),
                 'role_id' => 1, // super_admin
                 'contact_number' => '09123456789',
-                'assigned_center_id' => null,
                 'is_active' => 1,
                 'updated_at' => now(),
             ]);
@@ -34,11 +32,9 @@ class SuperAdminSeeder extends Seeder
                 'user_id' => $userId,
                 'first_name' => 'System',
                 'last_name' => 'Super Admin',
-                'name' => 'System Super Admin',
                 'password' => Hash::make($password),
                 'role_id' => 1, // super_admin
                 'contact_number' => '09123456789',
-                'assigned_center_id' => null,
                 'is_active' => 1,
                 'created_at' => now(),
                 'updated_at' => now(),

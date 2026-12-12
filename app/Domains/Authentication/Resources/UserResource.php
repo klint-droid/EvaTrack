@@ -28,15 +28,25 @@ class UserResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        // Use getRawOriginal to read the actual DB value before any cast is applied.
-        // Prevents integer casts from coercing null into 0.
-        $rawCenterId = $this->getRawOriginal('assigned_center_id');
+        // Resolve active assignment from center_personnel_assignments (Single Source of Truth)
+        $currentAssignment = $this->relationLoaded('currentPersonnelAssignment')
+            ? $this->currentPersonnelAssignment
+            : ($this->relationLoaded('currentAssignment')
+                ? $this->currentAssignment
+                : $this->currentAssignment()->with('center')->first());
+
+        $assignedCenterId = $currentAssignment?->evacuation_center_id !== null
+            ? (string) $currentAssignment->evacuation_center_id
+            : null;
+
+        $centerModel = $currentAssignment?->center
+            ?? ($this->relationLoaded('assignedCenter') ? $this->assignedCenter : null);
 
         $assignedCenterData = null;
-        if ($this->assignedCenter) {
+        if ($centerModel) {
             \App\Domains\Households\Models\HouseholdStatus::ensureSeeded();
 
-            $activeEvacQuery = \App\Domains\Evacuations\Models\EvacuationRecord::where('center_id', $this->assignedCenter->evacuation_center_id)
+            $activeEvacQuery = \App\Domains\Evacuations\Models\EvacuationRecord::where('center_id', $centerModel->evacuation_center_id)
                 ->where('household_status_id', \App\Domains\Households\Models\HouseholdStatus::EVACUATED)
                 ->where(function ($q) {
                     $q->whereNull('event_id')
@@ -49,19 +59,15 @@ class UserResource extends JsonResource
             $householdCount   = (int) (clone $activeEvacQuery)->distinct('household_id')->count('household_id');
 
             $assignedCenterData = [
-                'id'                   => (string) $this->assignedCenter->evacuation_center_id,
-                'evacuation_center_id' => (string) $this->assignedCenter->evacuation_center_id,
-                'name'                 => $this->assignedCenter->name,
-                'osm_address'          => $this->assignedCenter->osm_address,
-                'capacity'             => (int) ($this->assignedCenter->capacity ?? 0),
+                'id'                   => (string) $centerModel->evacuation_center_id,
+                'evacuation_center_id' => (string) $centerModel->evacuation_center_id,
+                'name'                 => $centerModel->name,
+                'osm_address'          => $centerModel->osm_address,
+                'capacity'             => (int) ($centerModel->capacity ?? 0),
                 'current_occupancy'    => $currentOccupancy,
                 'household_count'      => $householdCount,
             ];
         }
-
-        $currentAssignment = $this->relationLoaded('currentPersonnelAssignment')
-            ? $this->currentPersonnelAssignment
-            : ($this->currentAssignment ?? null);
 
         $currentAssignmentData = null;
         if ($currentAssignment) {
@@ -71,7 +77,6 @@ class UserResource extends JsonResource
                 'center_name'          => $currentAssignment->center?->name,
                 'assigned_by'          => $currentAssignment->assigned_by,
                 'event_id'             => $currentAssignment->event_id,
-                'role_at_center'       => $currentAssignment->role_at_center,
                 'status'               => $currentAssignment->status,
                 'remarks'              => $currentAssignment->remarks,
                 'assigned_at'          => $currentAssignment->assigned_at?->toISOString(),
@@ -93,7 +98,7 @@ class UserResource extends JsonResource
                 'evac_personnel' => 'Evacuation Personnel',
                 default          => 'User',
             },
-            'assigned_center_id' => $rawCenterId !== null ? (string) $rawCenterId : null,
+            'assigned_center_id' => $assignedCenterId,
             'assigned_center'    => $assignedCenterData,
             'current_assignment' => $currentAssignmentData,
             'contact_number'     => $this->contact_number,

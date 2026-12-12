@@ -46,14 +46,11 @@ class Household extends Model
 
     protected $fillable = [
         'household_id',
-        'household_code',
-        'household_number',
         'household_name',
         'email',
         'address_id',
         'contact_number',
         'emergency_contact',
-        'member_count',
     ];
 
     protected $casts = [
@@ -61,6 +58,27 @@ class Household extends Model
         'updated_at' => 'datetime',
         'deleted_at' => 'datetime',
     ];
+
+    public function getHouseholdCodeAttribute(): string
+    {
+        return (string) ($this->attributes['household_id'] ?? '');
+    }
+
+    public function getHouseholdNumberAttribute(): string
+    {
+        return (string) ($this->attributes['household_id'] ?? '');
+    }
+
+    public function getMemberCountAttribute(): int
+    {
+        if (array_key_exists('members_count', $this->attributes)) {
+            return (int) $this->attributes['members_count'];
+        }
+        if ($this->relationLoaded('members')) {
+            return $this->getRelation('members')->count();
+        }
+        return $this->exists ? $this->members()->count() : 0;
+    }
     public function user()
     {
         return $this->hasOne(User::class, 'household_id', 'household_id');

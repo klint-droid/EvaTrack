@@ -17,7 +17,6 @@ class UpdateCenterIssueReportRequest extends FormRequest
             'category'      => 'sometimes|in:incident,facility_issue,health_issue,safety_issue,other',
             'title'         => 'sometimes|string|max:150',
             'description'   => 'sometimes|nullable|string',
-            'severity'      => 'sometimes|in:low,medium,high,critical',
             'attachments'   => 'nullable|array|max:10',
             'attachments.*' => 'file|mimes:jpeg,png,jpg,gif,webp,mp4,mov,avi,wmv,webm|max:51200',
             'attachment'    => 'nullable|file|mimes:jpeg,png,jpg,gif,webp,mp4,mov,avi,wmv,webm|max:51200',

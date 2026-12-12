@@ -17,15 +17,21 @@ class ResourceRequest extends Model
     protected $keyType = 'string';
 
     protected $fillable = [
+        'request_source',
         'evacuation_center_id',
         'requested_by',
         'handled_by',
         'resource_type_id',
-        'resource_type',
-        'category',
+        'item_name',
         'quantity',
+        'unit',
         'description',
         'status_id',
+    ];
+
+    protected $appends = [
+        'resource_type',
+        'category',
     ];
 
     protected $casts = [
@@ -45,6 +51,24 @@ class ResourceRequest extends Model
                 } while (self::where('request_id', $id)->exists());
 
                 $model->request_id = $id;
+            }
+
+            if (empty($model->request_source)) {
+                $model->request_source = 'evatrack';
+            }
+
+            if (empty($model->unit)) {
+                $type = $model->resource_type_id
+                    ? ResourceRequestType::find($model->resource_type_id)
+                    : null;
+
+                if ($type && trim((string) $type->unit) !== '') {
+                    $model->unit = trim((string) $type->unit);
+                } elseif ($type && $type->category === 'personnel') {
+                    $model->unit = 'personnel';
+                } else {
+                    $model->unit = 'units';
+                }
             }
         });
     }
@@ -72,6 +96,21 @@ class ResourceRequest extends Model
     public function type()
     {
         return $this->belongsTo(ResourceRequestType::class, 'resource_type_id', 'type_id');
+    }
+
+    public function getResourceTypeAttribute(): ?string
+    {
+        $type = $this->type;
+        if ($type && $type->type_key === ResourceRequestType::OTHER_KEY && !empty($this->attributes['item_name'])) {
+            return (string) $this->attributes['item_name'];
+        }
+
+        return $type?->type_label ?? ($this->attributes['item_name'] ?? null);
+    }
+
+    public function getCategoryAttribute(): ?string
+    {
+        return $this->type?->category;
     }
 
     public function comments()

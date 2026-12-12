@@ -5,7 +5,6 @@ namespace App\Domains\CenterIssueReports\Repositories;
 use App\Domains\CenterIssueReports\Models\CenterIssueReport;
 use App\Domains\CenterIssueReports\Models\CenterIssueReportStatus;
 use App\Domains\CenterIssueReports\Models\CenterIssueCategory;
-use App\Domains\EvacuationEvents\Models\SeverityLevel;
 use App\Domains\CenterIssueReports\DTOs\CenterIssueReportFilterDTO;
 use Illuminate\Support\Facades\Storage;
 use Exception;
@@ -32,15 +31,6 @@ class EloquentCenterIssueReportRepository implements CenterIssueReportRepository
                 ['category_id' => 5, 'category_key' => 'other',          'category_label' => 'Other'],
             ], ['category_id'], ['category_key', 'category_label']);
         }
-
-        if (SeverityLevel::count() === 0) {
-            SeverityLevel::upsert([
-                ['severity_id' => 1, 'severity_key' => 'low',      'severity_label' => 'Low'],
-                ['severity_id' => 2, 'severity_key' => 'medium',   'severity_label' => 'Medium'],
-                ['severity_id' => 3, 'severity_key' => 'high',     'severity_label' => 'High'],
-                ['severity_id' => 4, 'severity_key' => 'critical', 'severity_label' => 'Critical'],
-            ], ['severity_id'], ['severity_key', 'severity_label']);
-        }
     }
 
     private function reportRelations(): array
@@ -50,7 +40,6 @@ class EloquentCenterIssueReportRepository implements CenterIssueReportRepository
             'reporter',
             'handler',
             'category',
-            'severityLevel',
             'status',
         ];
     }
@@ -73,12 +62,6 @@ class EloquentCenterIssueReportRepository implements CenterIssueReportRepository
             });
         }
 
-        if ($filter->severity !== null) {
-            $query->whereHas('severityLevel', function ($q) use ($filter) {
-                $q->where('severity_key', $filter->severity);
-            });
-        }
-
         if ($filter->status !== null) {
             $query->whereHas('status', function ($q) use ($filter) {
                 $q->where('status_key', $filter->status);
@@ -97,19 +80,11 @@ class EloquentCenterIssueReportRepository implements CenterIssueReportRepository
         $openStatusId = CenterIssueReportStatus::where('status_key', 'open')->value('status_id');
         $inProgressStatusId = CenterIssueReportStatus::where('status_key', 'in_progress')->value('status_id');
         $resolvedStatusId = CenterIssueReportStatus::where('status_key', 'resolved')->value('status_id');
-        $criticalSeverityId = SeverityLevel::where('severity_key', 'critical')->value('severity_id');
-        $highSeverityId = SeverityLevel::where('severity_key', 'high')->value('severity_id');
-        $mediumSeverityId = SeverityLevel::where('severity_key', 'medium')->value('severity_id');
-        $lowSeverityId = SeverityLevel::where('severity_key', 'low')->value('severity_id');
 
         $summary = [
             'open'        => $openStatusId ? (clone $query)->where('status_id', $openStatusId)->count() : 0,
             'in_progress' => $inProgressStatusId ? (clone $query)->where('status_id', $inProgressStatusId)->count() : 0,
             'resolved'    => $resolvedStatusId ? (clone $query)->where('status_id', $resolvedStatusId)->count() : 0,
-            'critical'    => $criticalSeverityId ? (clone $query)->where('severity_id', $criticalSeverityId)->count() : 0,
-            'high'        => $highSeverityId ? (clone $query)->where('severity_id', $highSeverityId)->count() : 0,
-            'medium'      => $mediumSeverityId ? (clone $query)->where('severity_id', $mediumSeverityId)->count() : 0,
-            'low'         => $lowSeverityId ? (clone $query)->where('severity_id', $lowSeverityId)->count() : 0,
         ];
 
         if ($filter->limit > 0) {
@@ -142,11 +117,6 @@ class EloquentCenterIssueReportRepository implements CenterIssueReportRepository
             unset($data['category']);
         }
 
-        if (isset($data['severity'])) {
-            $data['severity_id'] = SeverityLevel::where('severity_key', $data['severity'])->value('severity_id');
-            unset($data['severity']);
-        }
-
         $data['status_id'] = CenterIssueReportStatus::where('status_key', 'open')->value('status_id');
         $data['handled_by'] = null;
 
@@ -160,11 +130,6 @@ class EloquentCenterIssueReportRepository implements CenterIssueReportRepository
         if (isset($data['category'])) {
             $data['category_id'] = CenterIssueCategory::where('category_key', $data['category'])->value('category_id');
             unset($data['category']);
-        }
-
-        if (isset($data['severity'])) {
-            $data['severity_id'] = SeverityLevel::where('severity_key', $data['severity'])->value('severity_id');
-            unset($data['severity']);
         }
 
         if (isset($data['attachment_path']) && $report->attachment_path) {

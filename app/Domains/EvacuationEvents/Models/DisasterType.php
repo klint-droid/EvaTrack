@@ -31,14 +31,4 @@ class DisasterType extends Model
     {
         return $this->hasMany(DisasterEvent::class, 'type_id', 'type_id');
     }
-
-    public function disasterEvents()
-    {
-        return $this->belongsToMany(
-            DisasterEvent::class,
-            'disaster_event_types',
-            'type_id',
-            'event_id'
-        );
-    }
 }

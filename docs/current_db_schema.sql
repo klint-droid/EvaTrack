@@ -1,5 +1,5 @@
 -- Database: shared_db
--- Generated at: 2026-12-10 10:36:44
+-- Generated at: 2026-12-12 10:44:23
 
 -- ==========================================
 -- Table/View: _archive_orphan_household_disasters (BASE TABLE)
@@ -58,8 +58,8 @@ CREATE TABLE `_archive_orphan_household_status_logs` (
 -- ==========================================
 CREATE TABLE `accommodation_types` (
   `type_id` int NOT NULL AUTO_INCREMENT,
-  `type_key` varchar(50) DEFAULT NULL,
-  `type_label` varchar(100) DEFAULT NULL,
+  `type_key` varchar(50) NOT NULL,
+  `type_label` varchar(100) NOT NULL,
   PRIMARY KEY (`type_id`),
   UNIQUE KEY `uk_accommodation_types_key` (`type_key`)
 ) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -69,10 +69,10 @@ CREATE TABLE `accommodation_types` (
 -- ==========================================
 CREATE TABLE `accommodation_units` (
   `unit_id` int NOT NULL AUTO_INCREMENT,
-  `center_id` varchar(255) DEFAULT NULL,
-  `name` varchar(100) DEFAULT NULL,
+  `center_id` varchar(255) NOT NULL,
+  `name` varchar(100) NOT NULL,
   `type_id` int DEFAULT NULL,
-  `max_capacity` int DEFAULT NULL,
+  `max_capacity` int NOT NULL,
   `created_at` datetime DEFAULT NULL,
   `deleted_at` datetime DEFAULT NULL,
   PRIMARY KEY (`unit_id`),
@@ -87,17 +87,12 @@ CREATE TABLE `accommodation_units` (
 -- ==========================================
 CREATE TABLE `addresses` (
   `address_id` int NOT NULL AUTO_INCREMENT,
-  `street_address` int DEFAULT NULL,
   `street` varchar(255) DEFAULT NULL,
   `barangay_id` int DEFAULT NULL,
-  `barangay_name` varchar(255) DEFAULT NULL,
   `sitio_id` int DEFAULT NULL,
-  `purok_sitio` varchar(255) DEFAULT NULL,
   `house_number` varchar(255) DEFAULT NULL,
   `purok_id` int DEFAULT NULL,
   `zipcode_id` int DEFAULT NULL,
-  `zip_code` varchar(50) DEFAULT NULL,
-  `full_address` varchar(500) DEFAULT NULL,
   `created_at` timestamp NOT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   `deleted_at` timestamp NULL DEFAULT NULL,
@@ -117,7 +112,7 @@ CREATE TABLE `addresses` (
   CONSTRAINT `fk_addresses_purok` FOREIGN KEY (`purok_id`) REFERENCES `puroks` (`purok_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_addresses_sitio` FOREIGN KEY (`sitio_id`) REFERENCES `sitios` (`sitio_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_addresses_zipcode` FOREIGN KEY (`zipcode_id`) REFERENCES `zipcodes` (`zipcode_id`) ON DELETE SET NULL ON UPDATE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=51 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=54 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: affected_areas (BASE TABLE)
@@ -167,13 +162,6 @@ CREATE TABLE `analytics` (
   `total_adults` int unsigned NOT NULL DEFAULT '0',
   `total_pregnant` int unsigned NOT NULL DEFAULT '0',
   `total_evacuees` int unsigned NOT NULL DEFAULT '0',
-  `children_count` int DEFAULT NULL,
-  `adult_count` int DEFAULT NULL,
-  `elderly_count` int DEFAULT NULL,
-  `pwd_count` int DEFAULT NULL,
-  `pregnant_count` int DEFAULT NULL,
-  `male_count` int DEFAULT NULL,
-  `female_count` int DEFAULT NULL,
   `recorded_at` datetime DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -323,8 +311,8 @@ CREATE TABLE `cached_routes` (
 -- ==========================================
 CREATE TABLE `center_issue_categories` (
   `category_id` int NOT NULL,
-  `category_key` varchar(50) DEFAULT NULL,
-  `category_label` varchar(100) DEFAULT NULL,
+  `category_key` varchar(50) NOT NULL,
+  `category_label` varchar(100) NOT NULL,
   PRIMARY KEY (`category_id`),
   UNIQUE KEY `uk_center_issue_categories_key` (`category_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -353,8 +341,8 @@ CREATE TABLE `center_issue_report_comments` (
 -- ==========================================
 CREATE TABLE `center_issue_report_statuses` (
   `status_id` int NOT NULL,
-  `status_key` varchar(50) DEFAULT NULL,
-  `status_label` varchar(100) DEFAULT NULL,
+  `status_key` varchar(50) NOT NULL,
+  `status_label` varchar(100) NOT NULL,
   PRIMARY KEY (`status_id`),
   UNIQUE KEY `uk_center_issue_report_statuses_key` (`status_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -368,9 +356,8 @@ CREATE TABLE `center_issue_reports` (
   `reported_by` varchar(255) DEFAULT NULL,
   `handled_by` varchar(255) DEFAULT NULL,
   `category_id` int NOT NULL,
-  `title` varchar(150) DEFAULT NULL,
+  `title` varchar(150) NOT NULL,
   `description` text,
-  `severity_id` int DEFAULT NULL,
   `status_id` int DEFAULT NULL,
   `created_at` datetime DEFAULT NULL,
   `updated_at` datetime DEFAULT NULL,
@@ -379,14 +366,12 @@ CREATE TABLE `center_issue_reports` (
   KEY `idx_cir_status_created` (`status_id`,`created_at`),
   KEY `idx_cir_center_status` (`evacuation_center_id`,`status_id`),
   KEY `idx_cir_category` (`category_id`),
-  KEY `idx_cir_severity` (`severity_id`),
   KEY `idx_cir_reported_by` (`reported_by`),
   KEY `idx_cir_handled_by` (`handled_by`),
   CONSTRAINT `fk_cir_category` FOREIGN KEY (`category_id`) REFERENCES `center_issue_categories` (`category_id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_cir_center` FOREIGN KEY (`evacuation_center_id`) REFERENCES `evacuation_centers` (`evacuation_center_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_cir_handled_by` FOREIGN KEY (`handled_by`) REFERENCES `users` (`user_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_cir_reported_by` FOREIGN KEY (`reported_by`) REFERENCES `users` (`user_id`) ON DELETE SET NULL ON UPDATE CASCADE,
-  CONSTRAINT `fk_cir_severity` FOREIGN KEY (`severity_id`) REFERENCES `severity_levels` (`severity_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_cir_status` FOREIGN KEY (`status_id`) REFERENCES `center_issue_report_statuses` (`status_id`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
@@ -399,7 +384,6 @@ CREATE TABLE `center_personnel_assignments` (
   `evacuation_center_id` varchar(255) NOT NULL,
   `assigned_by` varchar(255) DEFAULT NULL,
   `event_id` varchar(255) DEFAULT NULL,
-  `role_at_center` varchar(100) DEFAULT 'personnel',
   `status` enum('active','completed','transferred') NOT NULL DEFAULT 'active',
   `assigned_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `relieved_at` timestamp NULL DEFAULT NULL,
@@ -416,7 +400,7 @@ CREATE TABLE `center_personnel_assignments` (
   CONSTRAINT `fk_cpa_center` FOREIGN KEY (`evacuation_center_id`) REFERENCES `evacuation_centers` (`evacuation_center_id`) ON DELETE CASCADE,
   CONSTRAINT `fk_cpa_event` FOREIGN KEY (`event_id`) REFERENCES `disaster_events` (`event_id`) ON DELETE SET NULL,
   CONSTRAINT `fk_cpa_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=18 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=19 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: cities (BASE TABLE)
@@ -437,8 +421,8 @@ CREATE TABLE `cities` (
 -- ==========================================
 CREATE TABLE `civil_statuses` (
   `status_id` int NOT NULL AUTO_INCREMENT,
-  `status_key` varchar(20) DEFAULT NULL,
-  `status_label` varchar(100) DEFAULT NULL,
+  `status_key` varchar(20) NOT NULL,
+  `status_label` varchar(100) NOT NULL,
   PRIMARY KEY (`status_id`),
   UNIQUE KEY `uk_status_key` (`status_key`)
 ) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -487,7 +471,6 @@ CREATE TABLE `device_tokens` (
   `app_role` varchar(30) DEFAULT NULL,
   `push_provider` varchar(50) DEFAULT NULL,
   `player_id` varchar(255) DEFAULT NULL,
-  `expo_push_token` varchar(255) DEFAULT NULL,
   `battery_level` int DEFAULT NULL,
   `signal_strength` int DEFAULT NULL,
   `location_permission_status` varchar(30) NOT NULL DEFAULT 'unknown',
@@ -596,28 +579,14 @@ CREATE TABLE `disaster_broadcasts` (
 ) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
--- Table/View: disaster_event_types (BASE TABLE)
--- ==========================================
-CREATE TABLE `disaster_event_types` (
-  `event_type_id` int NOT NULL AUTO_INCREMENT,
-  `event_id` varchar(255) DEFAULT NULL,
-  `type_id` int NOT NULL,
-  PRIMARY KEY (`event_type_id`),
-  UNIQUE KEY `uk_disaster_event_types_pair` (`event_id`,`type_id`),
-  KEY `idx_disaster_event_types_type` (`type_id`),
-  CONSTRAINT `fk_det_event` FOREIGN KEY (`event_id`) REFERENCES `disaster_events` (`event_id`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `fk_det_type` FOREIGN KEY (`type_id`) REFERENCES `disaster_types` (`type_id`) ON DELETE RESTRICT ON UPDATE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-
--- ==========================================
 -- Table/View: disaster_events (BASE TABLE)
 -- ==========================================
 CREATE TABLE `disaster_events` (
   `event_id` varchar(255) NOT NULL,
-  `name` varchar(100) DEFAULT NULL,
+  `name` varchar(100) NOT NULL,
   `type_id` int NOT NULL,
   `severity_level_id` int DEFAULT NULL,
-  `started_at` datetime DEFAULT NULL,
+  `started_at` datetime NOT NULL,
   `ended_at` datetime DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -723,7 +692,7 @@ CREATE TABLE `education_levels` (
 CREATE TABLE `evacuated_members` (
   `evacuated_member_id` int NOT NULL AUTO_INCREMENT,
   `evacuation_id` int NOT NULL,
-  `member_id` varchar(255) DEFAULT NULL,
+  `member_id` varchar(255) NOT NULL,
   `verified_at` datetime DEFAULT NULL,
   PRIMARY KEY (`evacuated_member_id`),
   UNIQUE KEY `uk_evac_members_evac_member` (`evacuation_id`,`member_id`),
@@ -737,29 +706,20 @@ CREATE TABLE `evacuated_members` (
 -- ==========================================
 CREATE TABLE `evacuation_centers` (
   `evacuation_center_id` varchar(255) NOT NULL,
-  `current_event_id` varchar(255) DEFAULT NULL,
   `name` varchar(100) DEFAULT NULL,
-  `center_type` varchar(80) DEFAULT NULL,
   `latitude` decimal(10,7) DEFAULT NULL,
   `longitude` decimal(10,7) DEFAULT NULL,
   `capacity` int DEFAULT NULL,
   `status` varchar(30) NOT NULL DEFAULT 'active',
-  `current_occupancy` int DEFAULT NULL,
-  `contact_person` varchar(150) DEFAULT NULL,
-  `contact_number` varchar(30) DEFAULT NULL,
   `created_at` datetime DEFAULT NULL,
   `deleted_at` datetime DEFAULT NULL,
   `osm_address` varchar(255) DEFAULT NULL,
-  `notes` text,
   `updated_at` datetime DEFAULT NULL,
   PRIMARY KEY (`evacuation_center_id`),
   KEY `idx_evac_centers_status` (`deleted_at`,`status`),
-  KEY `idx_evac_centers_event` (`current_event_id`),
-  CONSTRAINT `fk_evac_centers_event` FOREIGN KEY (`current_event_id`) REFERENCES `disaster_events` (`event_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `chk_ec_capacity` CHECK (((`capacity` is null) or (`capacity` >= 0))),
   CONSTRAINT `chk_ec_latitude` CHECK (((`latitude` is null) or (`latitude` between -(90.0000000) and 90.0000000))),
-  CONSTRAINT `chk_ec_longitude` CHECK (((`longitude` is null) or (`longitude` between -(180.0000000) and 180.0000000))),
-  CONSTRAINT `chk_ec_occupancy` CHECK (((`current_occupancy` is null) or (`current_occupancy` >= 0)))
+  CONSTRAINT `chk_ec_longitude` CHECK (((`longitude` is null) or (`longitude` between -(180.0000000) and 180.0000000)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
@@ -768,11 +728,11 @@ CREATE TABLE `evacuation_centers` (
 CREATE TABLE `evacuation_records` (
   `evacuation_id` int NOT NULL AUTO_INCREMENT,
   `event_id` varchar(255) DEFAULT NULL,
-  `household_id` varchar(255) DEFAULT NULL,
+  `household_id` varchar(255) NOT NULL,
   `center_id` varchar(255) DEFAULT NULL,
   `household_status_id` int DEFAULT NULL,
-  `evacuated_count` int DEFAULT NULL,
-  `method` enum('qr','manual') DEFAULT NULL,
+  `evacuated_count` int NOT NULL DEFAULT '0',
+  `method` enum('qr','manual') NOT NULL DEFAULT 'manual',
   `verified_by` varchar(255) DEFAULT NULL,
   `verified_at` datetime DEFAULT NULL,
   `created_at` datetime DEFAULT NULL,
@@ -804,7 +764,7 @@ CREATE TABLE `event_center_history` (
   KEY `idx_event_center_history_center` (`evacuation_center_id`),
   CONSTRAINT `fk_ech_center` FOREIGN KEY (`evacuation_center_id`) REFERENCES `evacuation_centers` (`evacuation_center_id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_ech_event` FOREIGN KEY (`event_id`) REFERENCES `disaster_events` (`event_id`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=9 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: external_report_requests (BASE TABLE)
@@ -864,8 +824,8 @@ CREATE TABLE `field_report_categories` (
 -- ==========================================
 CREATE TABLE `genders` (
   `gender_id` int NOT NULL AUTO_INCREMENT,
-  `gender_key` varchar(20) DEFAULT NULL,
-  `gender_label` varchar(20) DEFAULT NULL,
+  `gender_key` varchar(20) NOT NULL,
+  `gender_label` varchar(20) NOT NULL,
   PRIMARY KEY (`gender_id`),
   UNIQUE KEY `uk_gender_key` (`gender_key`)
 ) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -973,15 +933,7 @@ CREATE TABLE `household_members` (
   `is_pregnant` tinyint(1) NOT NULL DEFAULT '0',
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
-  `name` varchar(255) DEFAULT NULL,
-  `sex` varchar(1) DEFAULT NULL,
-  `gender` varchar(20) DEFAULT NULL,
-  `relation` varchar(50) DEFAULT NULL,
-  `civil_status` varchar(50) DEFAULT NULL,
   `religion` varchar(100) DEFAULT NULL,
-  `education_level` varchar(100) DEFAULT NULL,
-  `special_needs` varchar(50) DEFAULT NULL,
-  `legacy_member_id` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`member_id`),
   KEY `idx_hm_household` (`household_id`),
   KEY `idx_hm_relationship` (`relationship_id`),
@@ -1060,7 +1012,6 @@ CREATE TABLE `household_statuses` (
   `status_label` varchar(100) DEFAULT NULL,
   `severity_rank` tinyint unsigned NOT NULL DEFAULT '0',
   `requires_rescue` tinyint(1) NOT NULL DEFAULT '0',
-  `color_hex` varchar(7) DEFAULT NULL,
   `sort_order` smallint unsigned NOT NULL DEFAULT '999',
   `is_active` tinyint(1) NOT NULL DEFAULT '1',
   `safety_basis` varchar(6) DEFAULT NULL,
@@ -1086,11 +1037,8 @@ CREATE TABLE `household_trusted_pins` (
 -- ==========================================
 CREATE TABLE `households` (
   `household_id` varchar(255) NOT NULL,
-  `household_code` varchar(255) DEFAULT NULL,
-  `household_number` varchar(255) DEFAULT NULL,
   `household_name` varchar(100) DEFAULT NULL,
   `email` varchar(255) DEFAULT NULL,
-  `member_count` int unsigned NOT NULL DEFAULT '0',
   `created_by` varchar(255) DEFAULT NULL,
   `address_id` int DEFAULT NULL,
   `contact_number` varchar(50) DEFAULT NULL,
@@ -1100,7 +1048,6 @@ CREATE TABLE `households` (
   `deleted_at` timestamp NULL DEFAULT NULL,
   `login_user_id` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`household_id`),
-  UNIQUE KEY `uk_households_code` (`household_code`),
   KEY `idx_households_address` (`address_id`),
   KEY `idx_households_created_by` (`created_by`),
   KEY `idx_households_login_user` (`login_user_id`),
@@ -1390,14 +1337,14 @@ CREATE TABLE `member_statuses` (
 -- ==========================================
 CREATE TABLE `member_vulnerable_groups` (
   `id` int NOT NULL AUTO_INCREMENT,
-  `member_id` varchar(255) DEFAULT NULL,
+  `member_id` varchar(255) NOT NULL,
   `vulnerable_group_id` int NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_mvg_member_group` (`member_id`,`vulnerable_group_id`),
   KEY `idx_mvg_group` (`vulnerable_group_id`),
   CONSTRAINT `fk_mvg_group` FOREIGN KEY (`vulnerable_group_id`) REFERENCES `vulnerable_groups` (`vulnerable_group_id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_mvg_member` FOREIGN KEY (`member_id`) REFERENCES `household_members` (`member_id`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=24 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: migrations (BASE TABLE)
@@ -1407,15 +1354,15 @@ CREATE TABLE `migrations` (
   `migration` varchar(255) DEFAULT NULL,
   `batch` int NOT NULL,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=10 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=20 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: notification_channels (BASE TABLE)
 -- ==========================================
 CREATE TABLE `notification_channels` (
   `channel_id` int NOT NULL,
-  `channel_key` varchar(50) DEFAULT NULL,
-  `channel_label` varchar(100) DEFAULT NULL,
+  `channel_key` varchar(50) NOT NULL,
+  `channel_label` varchar(100) NOT NULL,
   PRIMARY KEY (`channel_id`),
   UNIQUE KEY `uk_notification_channels_key` (`channel_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -1430,7 +1377,6 @@ CREATE TABLE `notification_logs` (
   `channel_id` int NOT NULL,
   `status_id` int NOT NULL,
   `sent_at` datetime DEFAULT NULL,
-  `retry_count` int DEFAULT NULL,
   `external_message_id` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`log_id`),
   KEY `idx_notif_logs_notif` (`notification_id`),
@@ -1450,7 +1396,6 @@ CREATE TABLE `notification_recipients` (
   `id` int NOT NULL AUTO_INCREMENT,
   `notification_id` int NOT NULL,
   `household_id` varchar(255) DEFAULT NULL,
-  `read_at` datetime DEFAULT NULL,
   `acknowledged_at` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_notif_recip_notif_hh` (`notification_id`,`household_id`),
@@ -1464,8 +1409,8 @@ CREATE TABLE `notification_recipients` (
 -- ==========================================
 CREATE TABLE `notification_statuses` (
   `status_id` int NOT NULL,
-  `status_key` varchar(50) DEFAULT NULL,
-  `status_label` varchar(100) DEFAULT NULL,
+  `status_key` varchar(50) NOT NULL,
+  `status_label` varchar(100) NOT NULL,
   PRIMARY KEY (`status_id`),
   UNIQUE KEY `uk_notification_statuses_key` (`status_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -1480,7 +1425,7 @@ CREATE TABLE `notifications` (
   `evacuation_event_id` varchar(255) DEFAULT NULL,
   `evacuation_center_id` varchar(255) DEFAULT NULL,
   `scheduled_at` datetime DEFAULT NULL,
-  `is_recurring` tinyint(1) DEFAULT NULL,
+  `is_recurring` tinyint(1) NOT NULL DEFAULT '0',
   `recurrence_type_id` int DEFAULT NULL,
   `recurrence_end_at` datetime DEFAULT NULL,
   `last_sent_at` datetime DEFAULT NULL,
@@ -1492,12 +1437,8 @@ CREATE TABLE `notifications` (
   `onesignal_id` varchar(36) DEFAULT NULL,
   `onesignal_ids_json` json DEFAULT NULL,
   `feed_payload_json` json DEFAULT NULL,
-  `advisory_source` varchar(16) DEFAULT NULL,
-  `advisory_fingerprint` varchar(64) DEFAULT NULL,
-  `advisory_title` varchar(255) DEFAULT NULL,
-  `advisory_source_url` text,
+  `title` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`notif_id`),
-  UNIQUE KEY `resq_advisory_fingerprint_unique` (`advisory_fingerprint`),
   UNIQUE KEY `resq_notification_source_unique` (`source_key`),
   KEY `idx_notifications_sched` (`status`,`scheduled_at`),
   KEY `idx_notifications_event` (`evacuation_event_id`,`created_at`),
@@ -1519,6 +1460,22 @@ CREATE TABLE `occupations` (
   `occupation_name` varchar(100) DEFAULT NULL,
   PRIMARY KEY (`occuaption_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- ==========================================
+-- Table/View: official_advisories (BASE TABLE)
+-- ==========================================
+CREATE TABLE `official_advisories` (
+  `advisory_id` int NOT NULL AUTO_INCREMENT,
+  `source` varchar(16) NOT NULL,
+  `fingerprint` varchar(64) NOT NULL,
+  `title` varchar(255) NOT NULL,
+  `body` text,
+  `source_url` text,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`advisory_id`),
+  UNIQUE KEY `uk_official_advisories_fingerprint` (`fingerprint`),
+  KEY `idx_official_advisories_created` (`created_at`)
+) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: offline_packs (BASE TABLE)
@@ -1589,6 +1546,21 @@ CREATE TABLE `password_reset_tokens` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
+-- Table/View: permissions (BASE TABLE)
+-- ==========================================
+CREATE TABLE `permissions` (
+  `permission_id` int unsigned NOT NULL AUTO_INCREMENT,
+  `permission_key` varchar(100) NOT NULL,
+  `category` varchar(50) NOT NULL,
+  `label` varchar(150) NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`permission_id`),
+  UNIQUE KEY `uk_permissions_key` (`permission_key`),
+  KEY `idx_permissions_category` (`category`)
+) ENGINE=InnoDB AUTO_INCREMENT=13 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- ==========================================
 -- Table/View: personal_access_tokens (BASE TABLE)
 -- ==========================================
 CREATE TABLE `personal_access_tokens` (
@@ -1605,7 +1577,7 @@ CREATE TABLE `personal_access_tokens` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `personal_access_tokens_token_unique` (`token`),
   KEY `personal_access_tokens_tokenable_type_tokenable_id_index` (`tokenable_type`,`tokenable_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=163 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=167 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: property_damage_levels (BASE TABLE)
@@ -1672,15 +1644,15 @@ CREATE TABLE `realtime_outbox` (
   PRIMARY KEY (`id`),
   KEY `realtime_outbox_pending` (`delivered_at`,`available_at`,`id`),
   KEY `realtime_outbox_claim_token_index` (`claim_token`)
-) ENGINE=InnoDB AUTO_INCREMENT=273 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=274 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: recurrence_types (BASE TABLE)
 -- ==========================================
 CREATE TABLE `recurrence_types` (
   `type_id` int NOT NULL AUTO_INCREMENT,
-  `type_key` varchar(50) DEFAULT NULL,
-  `type_label` varchar(100) DEFAULT NULL,
+  `type_key` varchar(50) NOT NULL,
+  `type_label` varchar(100) NOT NULL,
   PRIMARY KEY (`type_id`),
   UNIQUE KEY `uk_recurrence_types_key` (`type_key`)
 ) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -1904,8 +1876,8 @@ CREATE TABLE `resource_request_comments` (
 -- ==========================================
 CREATE TABLE `resource_request_status` (
   `status_id` int NOT NULL,
-  `status_key` varchar(50) DEFAULT NULL,
-  `status_label` varchar(100) DEFAULT NULL,
+  `status_key` varchar(50) NOT NULL,
+  `status_label` varchar(100) NOT NULL,
   PRIMARY KEY (`status_id`),
   UNIQUE KEY `uk_resource_request_status_key` (`status_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -1918,12 +1890,6 @@ CREATE TABLE `resource_request_types` (
   `type_key` varchar(60) NOT NULL,
   `type_label` varchar(100) NOT NULL,
   `category` varchar(30) NOT NULL DEFAULT 'resource',
-  `resource_type` varchar(100) DEFAULT NULL,
-  `item_name` varchar(150) DEFAULT NULL,
-  `quantity` int DEFAULT '0',
-  `unit` varchar(50) DEFAULT NULL,
-  `storage_depot` varchar(150) DEFAULT NULL,
-  `exp_date` date DEFAULT NULL,
   PRIMARY KEY (`type_id`),
   UNIQUE KEY `uk_resource_request_types_key` (`type_key`),
   KEY `idx_rrt_category` (`category`)
@@ -1936,12 +1902,10 @@ CREATE TABLE `resource_requests` (
   `request_id` varchar(255) NOT NULL,
   `request_source` varchar(80) DEFAULT NULL,
   `source_reference` varchar(120) DEFAULT NULL,
-  `category` varchar(30) DEFAULT NULL,
   `evacuation_center_id` varchar(255) DEFAULT NULL,
   `requested_by` varchar(255) DEFAULT NULL,
   `handled_by` varchar(255) DEFAULT NULL,
   `resource_type_id` int DEFAULT NULL,
-  `resource_type` varchar(100) DEFAULT NULL,
   `item_name` varchar(150) DEFAULT NULL,
   `quantity` int DEFAULT NULL,
   `unit` varchar(50) DEFAULT NULL,
@@ -1949,28 +1913,21 @@ CREATE TABLE `resource_requests` (
   `destination` varchar(255) DEFAULT NULL,
   `status_id` int DEFAULT NULL,
   `validation_status` varchar(30) NOT NULL DEFAULT 'needs_validation',
-  `validation_notes` text,
-  `validated_by_user_id` varchar(255) DEFAULT NULL,
-  `validated_at` datetime DEFAULT NULL,
   `released_for_tracking_at` datetime DEFAULT NULL,
   `tracking_reference` varchar(120) DEFAULT NULL,
   `created_at` datetime DEFAULT NULL,
   `updated_at` datetime DEFAULT NULL,
-  `urgency_id` int DEFAULT NULL,
   PRIMARY KEY (`request_id`),
   KEY `idx_resource_req_status_created` (`status_id`,`created_at`),
   KEY `idx_rr_center_created` (`evacuation_center_id`,`created_at`),
   KEY `idx_rr_requested_by` (`requested_by`),
   KEY `idx_rr_handled_by` (`handled_by`),
-  KEY `idx_rr_validated_by` (`validated_by_user_id`),
   KEY `idx_rr_resource_type_id` (`resource_type_id`),
-  KEY `idx_rr_urgency_id` (`urgency_id`),
   CONSTRAINT `fk_rr_center` FOREIGN KEY (`evacuation_center_id`) REFERENCES `evacuation_centers` (`evacuation_center_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_rr_handled_by` FOREIGN KEY (`handled_by`) REFERENCES `users` (`user_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_rr_requested_by` FOREIGN KEY (`requested_by`) REFERENCES `users` (`user_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_rr_resource_type` FOREIGN KEY (`resource_type_id`) REFERENCES `resource_request_types` (`type_id`) ON DELETE SET NULL ON UPDATE CASCADE,
-  CONSTRAINT `fk_rr_status` FOREIGN KEY (`status_id`) REFERENCES `resource_request_status` (`status_id`) ON DELETE SET NULL ON UPDATE CASCADE,
-  CONSTRAINT `fk_rr_validated_by` FOREIGN KEY (`validated_by_user_id`) REFERENCES `users` (`user_id`) ON DELETE SET NULL ON UPDATE CASCADE
+  CONSTRAINT `fk_rr_status` FOREIGN KEY (`status_id`) REFERENCES `resource_request_status` (`status_id`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
@@ -2256,17 +2213,26 @@ CREATE TABLE `resq_orphan_references` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ==========================================
+-- Table/View: role_permissions (BASE TABLE)
+-- ==========================================
+CREATE TABLE `role_permissions` (
+  `role_id` int NOT NULL,
+  `permission_id` int unsigned NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`role_id`,`permission_id`),
+  KEY `idx_role_permissions_permission` (`permission_id`),
+  CONSTRAINT `fk_role_permissions_permission` FOREIGN KEY (`permission_id`) REFERENCES `permissions` (`permission_id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_role_permissions_role` FOREIGN KEY (`role_id`) REFERENCES `roles` (`role_id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- ==========================================
 -- Table/View: roles (BASE TABLE)
 -- ==========================================
 CREATE TABLE `roles` (
   `role_id` int NOT NULL,
   `role_key` varchar(50) DEFAULT NULL,
   `role_name` varchar(100) DEFAULT NULL,
-  `name` varchar(255) DEFAULT NULL,
   `base_role_key` varchar(80) DEFAULT NULL,
-  `web_modules` json DEFAULT NULL,
-  `can_manage_personnel` tinyint(1) DEFAULT NULL,
-  `can_approve_requests` tinyint(1) DEFAULT NULL,
   PRIMARY KEY (`role_id`),
   UNIQUE KEY `uk_roles_role_key` (`role_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -2467,8 +2433,7 @@ CREATE TABLE `unit_allocations` (
   `evacuation_id` int NOT NULL,
   `unit_id` int NOT NULL,
   `assigned_by` varchar(255) DEFAULT NULL,
-  `selected_by_resident` tinyint(1) DEFAULT NULL,
-  `created_at` datetime DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`allocation_id`),
   KEY `idx_unit_alloc_evac` (`evacuation_id`),
   KEY `idx_unit_alloc_unit` (`unit_id`),
@@ -2496,7 +2461,25 @@ CREATE TABLE `user_notifications` (
   KEY `idx_user_notifications_read_at` (`read_at`),
   KEY `idx_user_notif_unread_created` (`user_id`,`read_at`,`created_at` DESC),
   CONSTRAINT `fk_user_notifications_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=151 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=157 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- ==========================================
+-- Table/View: user_security_questions (BASE TABLE)
+-- ==========================================
+CREATE TABLE `user_security_questions` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` varchar(255) NOT NULL,
+  `position` tinyint unsigned NOT NULL,
+  `question_key` varchar(100) NOT NULL,
+  `answer_hash` varchar(255) NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_user_security_questions_user_position` (`user_id`,`position`),
+  UNIQUE KEY `uk_user_security_questions_user_question` (`user_id`,`question_key`),
+  KEY `idx_user_security_questions_user` (`user_id`),
+  CONSTRAINT `fk_user_security_questions_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ==========================================
 -- Table/View: users (BASE TABLE)
@@ -2505,14 +2488,11 @@ CREATE TABLE `users` (
   `user_id` varchar(255) NOT NULL,
   `first_name` varchar(100) DEFAULT NULL,
   `last_name` varchar(100) DEFAULT NULL,
-  `name` varchar(255) DEFAULT NULL,
   `username` varchar(100) DEFAULT NULL,
   `email` varchar(255) DEFAULT NULL,
-  `email_verified_at` timestamp NULL DEFAULT NULL,
   `password` varchar(255) DEFAULT NULL,
   `role_id` int DEFAULT NULL,
   `contact_number` varchar(50) DEFAULT NULL,
-  `assigned_center_id` varchar(255) DEFAULT NULL,
   `household_id` varchar(255) DEFAULT NULL,
   `member_id` varchar(255) DEFAULT NULL,
   `is_active` tinyint(1) DEFAULT NULL,
@@ -2523,10 +2503,6 @@ CREATE TABLE `users` (
   `created_at` datetime DEFAULT NULL,
   `deleted_at` datetime DEFAULT NULL,
   `profile_photo` varchar(255) DEFAULT NULL,
-  `security_question_1` varchar(100) DEFAULT NULL,
-  `security_answer_1` varchar(255) DEFAULT NULL,
-  `security_question_2` varchar(100) DEFAULT NULL,
-  `security_answer_2` varchar(255) DEFAULT NULL,
   `password_changed_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`user_id`),
   UNIQUE KEY `uk_users_member` (`member_id`),
@@ -2535,9 +2511,7 @@ CREATE TABLE `users` (
   KEY `idx_users_email` (`email`),
   KEY `idx_users_contact` (`contact_number`),
   KEY `idx_users_username` (`username`),
-  KEY `idx_users_assigned_center` (`assigned_center_id`),
   KEY `idx_users_deleted` (`deleted_at`),
-  CONSTRAINT `fk_users_assigned_center` FOREIGN KEY (`assigned_center_id`) REFERENCES `evacuation_centers` (`evacuation_center_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_users_household` FOREIGN KEY (`household_id`) REFERENCES `households` (`household_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_users_member` FOREIGN KEY (`member_id`) REFERENCES `household_members` (`member_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_users_role` FOREIGN KEY (`role_id`) REFERENCES `roles` (`role_id`) ON DELETE SET NULL ON UPDATE CASCADE
@@ -2546,20 +2520,20 @@ CREATE TABLE `users` (
 -- ==========================================
 -- Table/View: v_household_status_board (VIEW)
 -- ==========================================
-CREATE ALGORITHM=UNDEFINED DEFINER=`groupmate`@`%` SQL SECURITY INVOKER VIEW `v_household_status_board` AS select `mds`.`disaster_id` AS `disaster_id`,`h`.`household_id` AS `household_id`,`h`.`household_code` AS `household_code`,`h`.`household_name` AS `household_name`,`hs`.`status_id` AS `household_status_id`,`hs`.`status_label` AS `household_status_label`,`hs`.`color_hex` AS `household_status_color`,count(0) AS `total_members`,sum((`ms`.`status_key` = 'unknown')) AS `unreported`,sum((`ms`.`status_key` in ('safe','safe_at_home','evacuated'))) AS `accounted_safe`,sum((`ms`.`requires_rescue` = 1)) AS `needs_rescue_count`,sum((`ms`.`status_key` = 'missing')) AS `missing_count`,sum((`ms`.`status_key` = 'injured')) AS `injured_count`,sum((`ms`.`status_key` = 'deceased')) AS `deceased_count`,max(`mds`.`severity_rank`) AS `worst_severity`,max(`mds`.`reported_at`) AS `last_reported_at`,max(`mds`.`latitude`) AS `latitude`,max(`mds`.`longitude`) AS `longitude` from (((((`member_disaster_statuses` `mds` join `household_members` `hm` on(((`hm`.`member_id` = `mds`.`member_id`) and (`hm`.`deleted_at` is null)))) join `households` `h` on((`h`.`household_id` = `mds`.`household_id`))) join `member_statuses` `ms` on((`ms`.`status_id` = `mds`.`status_id`))) left join `household_disasters` `hd` on(((`hd`.`disaster_id` = `mds`.`disaster_id`) and (`hd`.`household_id` = `mds`.`household_id`)))) left join `household_statuses` `hs` on((`hs`.`status_id` = `hd`.`current_status_id`))) group by `mds`.`disaster_id`,`h`.`household_id`,`h`.`household_code`,`h`.`household_name`,`hs`.`status_id`,`hs`.`status_label`,`hs`.`color_hex`;
+CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY INVOKER VIEW `v_household_status_board` AS select `mds`.`disaster_id` AS `disaster_id`,`h`.`household_id` AS `household_id`,`h`.`household_id` AS `household_code`,`h`.`household_name` AS `household_name`,`hs`.`status_id` AS `household_status_id`,`hs`.`status_label` AS `household_status_label`,`hs`.`color_hex` AS `household_status_color`,count(0) AS `total_members`,sum((`ms`.`status_key` = 'unknown')) AS `unreported`,sum((`ms`.`status_key` in ('safe','safe_at_home','evacuated'))) AS `accounted_safe`,sum((`ms`.`requires_rescue` = 1)) AS `needs_rescue_count`,sum((`ms`.`status_key` = 'missing')) AS `missing_count`,sum((`ms`.`status_key` = 'injured')) AS `injured_count`,sum((`ms`.`status_key` = 'deceased')) AS `deceased_count`,max(`mds`.`severity_rank`) AS `worst_severity`,max(`mds`.`reported_at`) AS `last_reported_at`,max(`mds`.`latitude`) AS `latitude`,max(`mds`.`longitude`) AS `longitude` from (((((`member_disaster_statuses` `mds` join `household_members` `hm` on(((`hm`.`member_id` = `mds`.`member_id`) and (`hm`.`deleted_at` is null)))) join `households` `h` on((`h`.`household_id` = `mds`.`household_id`))) join `member_statuses` `ms` on((`ms`.`status_id` = `mds`.`status_id`))) left join `household_disasters` `hd` on(((`hd`.`disaster_id` = `mds`.`disaster_id`) and (`hd`.`household_id` = `mds`.`household_id`)))) left join `household_statuses` `hs` on((`hs`.`status_id` = `hd`.`current_status_id`))) group by `mds`.`disaster_id`,`h`.`household_id`,`h`.`household_name`,`hs`.`status_id`,`hs`.`status_label`,`hs`.`color_hex`;
 
 -- ==========================================
 -- Table/View: v_member_status_monitor (VIEW)
 -- ==========================================
-CREATE ALGORITHM=UNDEFINED DEFINER=`groupmate`@`%` SQL SECURITY INVOKER VIEW `v_member_status_monitor` AS select `mds`.`member_status_id` AS `member_status_id`,`mds`.`disaster_id` AS `disaster_id`,`de`.`name` AS `event_name`,`de`.`started_at` AS `event_started_at`,`de`.`ended_at` AS `event_ended_at`,(`de`.`ended_at` is null) AS `event_is_active`,`h`.`household_id` AS `household_id`,`h`.`household_code` AS `household_code`,`h`.`household_number` AS `household_number`,`h`.`household_name` AS `household_name`,`h`.`contact_number` AS `household_contact`,`hm`.`member_id` AS `member_id`,trim(concat_ws(' ',`hm`.`first_name`,`hm`.`middle_name`,`hm`.`last_name`)) AS `member_name`,timestampdiff(YEAR,`hm`.`birth_date`,curdate()) AS `age`,`g`.`gender_label` AS `gender`,`r`.`relationship_label` AS `relationship_label`,`hm`.`is_household_head` AS `is_household_head`,`hm`.`is_pwd` AS `is_pwd`,`hm`.`is_senior` AS `is_senior`,`hm`.`is_pregnant` AS `is_pregnant`,`u`.`user_id` AS `account_user_id`,`u`.`username` AS `account_username`,`u`.`email` AS `account_email`,(`u`.`user_id` is not null) AS `has_account`,`mds`.`status_id` AS `status_id`,`ms`.`status_key` AS `status_key`,`ms`.`status_label` AS `status_label`,`ms`.`color_hex` AS `status_color`,`mds`.`severity_rank` AS `severity_rank`,`mds`.`needs_rescue` AS `needs_rescue`,`mds`.`priority_level` AS `priority_level`,`prev`.`status_label` AS `previous_status_label`,`mds`.`report_source` AS `report_source`,`mds`.`reported_by_user_id` AS `reported_by_user_id`,`mds`.`reported_by_member_id` AS `reported_by_member_id`,trim(concat_ws(' ',`rep`.`first_name`,`rep`.`last_name`)) AS `reported_by_name`,`mds`.`latitude` AS `latitude`,`mds`.`longitude` AS `longitude`,`mds`.`location_label` AS `location_label`,`mds`.`location_accuracy_m` AS `location_accuracy_m`,`mds`.`battery_level` AS `battery_level`,`mds`.`signal_strength` AS `signal_strength`,`mds`.`evacuation_center_id` AS `evacuation_center_id`,`mds`.`notes` AS `notes`,`mds`.`is_verified` AS `is_verified`,`mds`.`verified_at` AS `verified_at`,`mds`.`reported_at` AS `reported_at`,`mds`.`updated_at` AS `updated_at`,timestampdiff(MINUTE,`mds`.`reported_at`,now()) AS `minutes_since_report` from (((((((((`member_disaster_statuses` `mds` join `household_members` `hm` on((`hm`.`member_id` = `mds`.`member_id`))) join `households` `h` on((`h`.`household_id` = `mds`.`household_id`))) join `member_statuses` `ms` on((`ms`.`status_id` = `mds`.`status_id`))) join `disaster_events` `de` on((`de`.`event_id` = `mds`.`disaster_id`))) left join `member_statuses` `prev` on((`prev`.`status_id` = `mds`.`previous_status_id`))) left join `relationships` `r` on((`r`.`relationship_id` = `hm`.`relationship_id`))) left join `genders` `g` on((`g`.`gender_id` = `hm`.`gender_id`))) left join `users` `u` on(((`u`.`member_id` = `hm`.`member_id`) and (`u`.`deleted_at` is null)))) left join `household_members` `rep` on((`rep`.`member_id` = `mds`.`reported_by_member_id`))) where ((`hm`.`deleted_at` is null) and (`h`.`deleted_at` is null));
+CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY INVOKER VIEW `v_member_status_monitor` AS select `mds`.`member_status_id` AS `member_status_id`,`mds`.`disaster_id` AS `disaster_id`,`de`.`name` AS `event_name`,`de`.`started_at` AS `event_started_at`,`de`.`ended_at` AS `event_ended_at`,(`de`.`ended_at` is null) AS `event_is_active`,`h`.`household_id` AS `household_id`,`h`.`household_id` AS `household_code`,`h`.`household_id` AS `household_number`,`h`.`household_name` AS `household_name`,`h`.`contact_number` AS `household_contact`,`hm`.`member_id` AS `member_id`,trim(concat_ws(' ',`hm`.`first_name`,`hm`.`middle_name`,`hm`.`last_name`)) AS `member_name`,timestampdiff(YEAR,`hm`.`birth_date`,curdate()) AS `age`,`g`.`gender_label` AS `gender`,`r`.`relationship_label` AS `relationship_label`,`hm`.`is_household_head` AS `is_household_head`,`hm`.`is_pwd` AS `is_pwd`,`hm`.`is_senior` AS `is_senior`,`hm`.`is_pregnant` AS `is_pregnant`,`u`.`user_id` AS `account_user_id`,`u`.`username` AS `account_username`,`u`.`email` AS `account_email`,(`u`.`user_id` is not null) AS `has_account`,`mds`.`status_id` AS `status_id`,`ms`.`status_key` AS `status_key`,`ms`.`status_label` AS `status_label`,`ms`.`color_hex` AS `status_color`,`mds`.`severity_rank` AS `severity_rank`,`mds`.`needs_rescue` AS `needs_rescue`,`mds`.`priority_level` AS `priority_level`,`prev`.`status_label` AS `previous_status_label`,`mds`.`report_source` AS `report_source`,`mds`.`reported_by_user_id` AS `reported_by_user_id`,`mds`.`reported_by_member_id` AS `reported_by_member_id`,trim(concat_ws(' ',`rep`.`first_name`,`rep`.`last_name`)) AS `reported_by_name`,`mds`.`latitude` AS `latitude`,`mds`.`longitude` AS `longitude`,`mds`.`location_label` AS `location_label`,`mds`.`location_accuracy_m` AS `location_accuracy_m`,`mds`.`battery_level` AS `battery_level`,`mds`.`signal_strength` AS `signal_strength`,`mds`.`evacuation_center_id` AS `evacuation_center_id`,`mds`.`notes` AS `notes`,`mds`.`is_verified` AS `is_verified`,`mds`.`verified_at` AS `verified_at`,`mds`.`reported_at` AS `reported_at`,`mds`.`updated_at` AS `updated_at`,timestampdiff(MINUTE,`mds`.`reported_at`,now()) AS `minutes_since_report` from (((((((((`member_disaster_statuses` `mds` join `household_members` `hm` on((`hm`.`member_id` = `mds`.`member_id`))) join `households` `h` on((`h`.`household_id` = `mds`.`household_id`))) join `member_statuses` `ms` on((`ms`.`status_id` = `mds`.`status_id`))) join `disaster_events` `de` on((`de`.`event_id` = `mds`.`disaster_id`))) left join `member_statuses` `prev` on((`prev`.`status_id` = `mds`.`previous_status_id`))) left join `relationships` `r` on((`r`.`relationship_id` = `hm`.`relationship_id`))) left join `genders` `g` on((`g`.`gender_id` = `hm`.`gender_id`))) left join `users` `u` on(((`u`.`member_id` = `hm`.`member_id`) and (`u`.`deleted_at` is null)))) left join `household_members` `rep` on((`rep`.`member_id` = `mds`.`reported_by_member_id`))) where ((`hm`.`deleted_at` is null) and (`h`.`deleted_at` is null));
 
 -- ==========================================
 -- Table/View: vulnerable_groups (BASE TABLE)
 -- ==========================================
 CREATE TABLE `vulnerable_groups` (
   `vulnerable_group_id` int NOT NULL AUTO_INCREMENT,
-  `vulnerable_group_key` varchar(20) DEFAULT NULL,
-  `vulnerable_group_label` varchar(100) DEFAULT NULL,
+  `vulnerable_group_key` varchar(20) NOT NULL,
+  `vulnerable_group_label` varchar(100) NOT NULL,
   PRIMARY KEY (`vulnerable_group_id`),
   UNIQUE KEY `uk_vulnerable_group_key` (`vulnerable_group_key`)
 ) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

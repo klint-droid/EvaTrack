@@ -25,7 +25,7 @@ class StoreAccommodationUnitRequest extends FormRequest
         return [
             'name' => 'required|string|max:100',
             'type_id' => 'required|exists:accommodation_types,type_id',
-            'max_capacity' => 'required|integer|min:1',
+            'max_capacity' => 'required|integer|min:1|max:100000',
         ];
     }
 }

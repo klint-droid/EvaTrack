@@ -80,7 +80,7 @@ class EvacuationCenterController extends BaseApiController
     public function show(EvacuationCenter $center, GetCenterCapacityAction $capacityAction)
     {
         $capacityInfo = $capacityAction->execute($center);
-        $center->load('currentEvent');
+        $center->load('activeEvents');
         $center->current_occupancy = $capacityInfo['current_occupancy'] ?? 0;
         $center->household_count = $capacityInfo['household_count'] ?? 0;
 

@@ -21,11 +21,9 @@ class EvacAdminSeeder extends Seeder
         $userData = [
             'first_name' => 'Evacuation',
             'last_name' => 'Admin',
-            'name' => 'Evacuation Admin',
             'password' => Hash::make($password),
             'role_id' => 2, // evac_admin
             'contact_number' => $contact,
-            'assigned_center_id' => null,
             'is_active' => 1,
             'updated_at' => now(),
         ];

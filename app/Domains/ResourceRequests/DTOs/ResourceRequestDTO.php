@@ -35,11 +35,13 @@ class ResourceRequestDTO
 
         $resourceTypeId = $resolvedType?->type_id;
 
-        // Keep `resource_type` string synced for shared-DB compatibility (ResQperation & SafeTrack)
+        // Keep custom label in item_name only when type is "other"
+        $customItemName = null;
         if ($resolvedType && $resolvedType->type_key !== ResourceRequestType::OTHER_KEY) {
             $resourceType = $resolvedType->type_label;
         } else {
             $resourceType = $rawTypeLabel;
+            $customItemName = $rawTypeLabel !== '' ? $rawTypeLabel : null;
         }
 
         // Resolve category ('resource' | 'personnel' | 'vehicle')
@@ -51,7 +53,7 @@ class ResourceRequestDTO
         return new self(
             evacuationCenterId: $request->has('evacuation_center_id') ? (string) $request->input('evacuation_center_id') : null,
             resourceTypeId:     $resourceTypeId,
-            resourceType:       $resourceType,
+            resourceType:       $customItemName ?? $resourceType,
             category:           $category ? (string) $category : null,
             quantity:           (int) $request->input('quantity'),
             description:        $request->input('description'),
@@ -60,11 +62,13 @@ class ResourceRequestDTO
 
     public function toArray(): array
     {
+        $resolvedType = $this->resourceTypeId ? ResourceRequestType::find($this->resourceTypeId) : null;
+        $isOther = !$resolvedType || $resolvedType->type_key === ResourceRequestType::OTHER_KEY;
+
         return array_filter([
             'evacuation_center_id' => $this->evacuationCenterId,
             'resource_type_id'     => $this->resourceTypeId,
-            'resource_type'        => $this->resourceType,
-            'category'             => $this->category,
+            'item_name'            => ($isOther && $this->resourceType !== '') ? $this->resourceType : null,
             'quantity'             => $this->quantity,
             'description'          => $this->description,
         ], fn($value) => $value !== null);

@@ -11,7 +11,6 @@ class CenterIssueReportDTO
         public readonly ?string $category,
         public readonly ?string $title,
         public readonly ?string $description,
-        public readonly ?string $severity,
         public readonly bool $hasDescription = false,
     ) {}
 
@@ -22,7 +21,6 @@ class CenterIssueReportDTO
             category:           $request->input('category'),
             title:              $request->input('title'),
             description:        $request->input('description'),
-            severity:           $request->input('severity'),
             hasDescription:     $request->has('description'),
         );
     }
@@ -34,7 +32,6 @@ class CenterIssueReportDTO
             'category'             => $this->category,
             'title'                => $this->title,
             'description'          => $this->description,
-            'severity'             => $this->severity,
         ], fn($value) => $value !== null);
 
         if ($this->hasDescription && $this->description === null) {

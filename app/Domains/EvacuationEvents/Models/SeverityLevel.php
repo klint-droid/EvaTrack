@@ -2,8 +2,6 @@
 
 namespace App\Domains\EvacuationEvents\Models;
 
-use App\Domains\CenterIssueReports\Models\CenterIssueReport;
-
 use Illuminate\Database\Eloquent\Model;
 
 class SeverityLevel extends Model
@@ -18,10 +16,5 @@ class SeverityLevel extends Model
     public function disasterTypes()
     {
         return $this->hasMany(DisasterType::class, 'severity_level', 'severity_id');
-    }
-
-    public function centerIssueReports()
-    {
-        return $this->hasMany(CenterIssueReport::class, 'severity_id', 'severity_id');
     }
 }

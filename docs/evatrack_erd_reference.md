@@ -1,8 +1,8 @@
 # EvaTrack – Entity Relationship Diagram (ERD) Reference
 
 > [!NOTE]
-> **Schema Source:** Verified directly against `docs/current_db_schema.sql` (`shared_db` / `mysql_v2`, generated **2026-12-10**) and active Laravel Eloquent domain models & repositories in **EvaTrack**.
-> **Scope:** Documents all **51 active database entities** utilized by EvaTrack across **11 functional domains** within the shared capstone database (`EvaTrack` ↔ `SafeTrack` ↔ `ResQperation`). Legacy tables no longer present in `shared_db` (`center_occupancies`, `urgency_levels`) have been removed and replaced by their current schema structures (`evacuation_centers.current_occupancy`, `resource_request_types`, `event_center_history`, `audit_logs`, `personal_access_tokens`, `center_issue_report_comments`, and `resource_request_comments`).
+> **Schema Source:** Verified directly against `docs/current_db_schema.sql` (`shared_db` / `mysql_v2`, generated **2026-12-12**) and active Laravel Eloquent domain models & repositories in **EvaTrack**.
+> **Scope:** Documents all **50 active database entities** utilized by EvaTrack across **11 functional domains** within the shared capstone database (`EvaTrack` ↔ `SafeTrack` ↔ `ResQperation`). Legacy/redundant tables no longer present in `shared_db` (`center_occupancies`, `urgency_levels`, `disaster_event_types`) have been removed; live center occupancy & active event assignments are derived dynamically from `evacuation_records` and `event_center_history`; official agency advisories are normalized into `official_advisories`, staff station history into `center_personnel_assignments`, security questions into `user_security_questions`, and RBAC capabilities into `permissions` / `role_permissions`.
 
 ---
 
@@ -14,7 +14,7 @@
    - [Domain 1: Authentication, RBAC & Audit (6 Entities)](#domain-1-authentication-rbac--audit)
    - [Domain 2: Households, Members & Demographics (8 Entities)](#domain-2-households-members--demographics)
    - [Domain 3: Address & Philippine Geographic Hierarchy (8 Entities)](#domain-3-address--philippine-geographic-hierarchy)
-   - [Domain 4: Disaster Events & Hazard Classification (4 Entities)](#domain-4-disaster-events--hazard-classification)
+   - [Domain 4: Disaster Events & Hazard Classification (3 Entities)](#domain-4-disaster-events--hazard-classification)
    - [Domain 5: Evacuation Centers & Operational History (2 Entities)](#domain-5-evacuation-centers--operational-history)
    - [Domain 6: Evacuation Intake & Tracking (2 Entities)](#domain-6-evacuation-intake--tracking)
    - [Domain 7: Accommodation Units & Room Allocation (3 Entities)](#domain-7-accommodation-units--room-allocation)
@@ -35,7 +35,6 @@ erDiagram
     %% 1. AUTHENTICATION, RBAC & AUDIT
     %% ==========================================
     roles ||--o{ users : "assigns role (role_id)"
-    evacuation_centers |o--o{ users : "active station (assigned_center_id)"
     households |o--o{ users : "linked household (household_id)"
     household_members |o--o| users : "resident login (member_id)"
     users ||--o{ personal_access_tokens : "authenticates (tokenable_id)"
@@ -59,7 +58,7 @@ erDiagram
     civil_statuses |o--o{ household_members : "classifies (civil_status_id)"
     relationships |o--o{ household_members : "defines relation (relationship_id)"
 
-    household_members |o--o{ member_vulnerable_groups : "tagged with (member_id)"
+    household_members ||--o{ member_vulnerable_groups : "tagged with (member_id)"
     vulnerable_groups ||--o{ member_vulnerable_groups : "categorizes (vulnerable_group_id)"
 
     %% ==========================================
@@ -82,13 +81,10 @@ erDiagram
     %% ==========================================
     disaster_types ||--o{ disaster_events : "primary hazard (type_id)"
     severity_levels |o--o{ disaster_events : "rates threat (severity_level_id)"
-    disaster_events |o--o{ disaster_event_types : "multi-hazard (event_id)"
-    disaster_types ||--o{ disaster_event_types : "links hazard (type_id)"
 
     %% ==========================================
     %% 5. EVACUATION CENTERS & HISTORY
     %% ==========================================
-    disaster_events |o--o{ evacuation_centers : "active event (current_event_id)"
     disaster_events ||--o{ event_center_history : "activated in (event_id)"
     evacuation_centers ||--o{ event_center_history : "participated in (evacuation_center_id)"
 
@@ -96,18 +92,18 @@ erDiagram
     %% 6. EVACUATION INTAKE & TRACKING
     %% ==========================================
     disaster_events |o--o{ evacuation_records : "occurs during (event_id)"
-    households |o--o{ evacuation_records : "evacuates (household_id)"
+    households ||--o{ evacuation_records : "evacuates (household_id)"
     evacuation_centers |o--o{ evacuation_records : "admits (center_id)"
     household_statuses |o--o{ evacuation_records : "tracks state (household_status_id)"
     users |o--o{ evacuation_records : "verified by (verified_by)"
 
     evacuation_records ||--o{ evacuated_members : "verifies (evacuation_id)"
-    household_members |o--o{ evacuated_members : "checked in (member_id)"
+    household_members ||--o{ evacuated_members : "checked in (member_id)"
 
     %% ==========================================
     %% 7. ACCOMMODATION UNITS & ALLOCATIONS
     %% ==========================================
-    evacuation_centers |o--o{ accommodation_units : "subdivided into (center_id)"
+    evacuation_centers ||--o{ accommodation_units : "subdivided into (center_id)"
     accommodation_types |o--o{ accommodation_units : "classifies (type_id)"
     evacuation_records ||--o{ unit_allocations : "assigned room (evacuation_id)"
     accommodation_units ||--o{ unit_allocations : "occupies (unit_id)"
@@ -120,7 +116,6 @@ erDiagram
     users |o--o{ center_issue_reports : "reported by (reported_by)"
     users |o--o{ center_issue_reports : "handled by (handled_by)"
     center_issue_categories ||--o{ center_issue_reports : "categorizes (category_id)"
-    severity_levels |o--o{ center_issue_reports : "rates urgency (severity_id)"
     center_issue_report_statuses |o--o{ center_issue_reports : "triage state (status_id)"
     center_issue_reports ||--o{ center_issue_report_comments : "discussed in (report_id)"
     users ||--o{ center_issue_report_comments : "authors (user_id)"
@@ -131,7 +126,6 @@ erDiagram
     evacuation_centers |o--o{ resource_requests : "requested for (evacuation_center_id)"
     users |o--o{ resource_requests : "requested by (requested_by)"
     users |o--o{ resource_requests : "handled by (handled_by)"
-    users |o--o{ resource_requests : "validated by (validated_by_user_id)"
     resource_request_types |o--o{ resource_requests : "catalog item (resource_type_id)"
     resource_request_status |o--o{ resource_requests : "workflow state (status_id)"
     resource_requests ||--o{ resource_request_comments : "discussed in (request_id)"
@@ -176,7 +170,7 @@ erDiagram
 | 1 | **Authentication, RBAC & Audit** | `users`, `roles`, `personal_access_tokens`, `center_personnel_assignments`, `user_notifications`, `audit_logs` | Staff identity, role-based access control, Sanctum API tokens, personnel station history, staff alerts, and immutable action auditing |
 | 2 | **Households, Members & Demographics** | `households`, `household_members`, `household_statuses`, `genders`, `civil_statuses`, `relationships`, `vulnerable_groups`, `member_vulnerable_groups` | Resident family registry, walk-in registration, demographic profiling, and vulnerability classification (`Child <18`, `Senior 60+`, `PWD`, `Pregnant`) |
 | 3 | **Address & Geographic Hierarchy** | `addresses`, `regions`, `provinces`, `cities`, `barangays`, `sitios`, `puroks`, `zipcodes` | Standardized Philippine Standard Geographic Code (PSGC) hierarchy for household residences and barangay-level analytics |
-| 4 | **Disaster Events & Classification** | `disaster_events`, `disaster_types`, `disaster_event_types`, `severity_levels` | Active/historical emergency lifecycle, single/multi-hazard tagging, and shared threat severity ratings |
+| 4 | **Disaster Events & Classification** | `disaster_events`, `disaster_types`, `severity_levels` | Active/historical emergency lifecycle, single-source hazard classification (`disaster_events.type_id`), and threat severity ratings |
 | 5 | **Evacuation Centers & History** | `evacuation_centers`, `event_center_history` | Shelter registry, GPS coordinates, active/inactive visibility control, real-time occupancy bounds, and historical event activations |
 | 6 | **Evacuation Intake & Tracking** | `evacuation_records`, `evacuated_members` | QR-code, manual, and walk-in household admissions, member-level headcount verification, and checkout/release tracking |
 | 7 | **Accommodation Units & Allocation** | `accommodation_units`, `accommodation_types`, `unit_allocations` | Room/classroom/tent subdivision within centers and capacity-enforced household space assignment |
@@ -186,7 +180,7 @@ erDiagram
 | 11 | **Analytics & Job Monitoring** | `analytics`, `analytics_job_logs`, `analytics_job_status` | Persisted demographic/evacuation snapshots for reporting and SafeTrack exports, plus automated rollup job telemetry |
 
 > [!TIP]
-> **Total Count:** 51 verified tables in `shared_db`. (Domain 5 contains 2 tables: `evacuation_centers` and `event_center_history`; note `evacuation_centers.current_occupancy` replaced the deprecated `center_occupancies` table.)
+> **Total Count:** 50 verified tables in `shared_db`. (Domain 4 contains 3 tables after dropping the redundant `disaster_event_types` shadow pivot; Domain 5 contains 2 tables: `evacuation_centers` and `event_center_history`, with live occupancy computed dynamically from `evacuation_records`.)
 
 ---
 
@@ -197,21 +191,18 @@ erDiagram
 ### Domain 1: Authentication, RBAC & Audit
 
 #### 1.1 `users`
-**Entity Description:** Master account table storing authenticated staff operators (Super Admin, Evacuation Admin, Evacuation Personnel) as well as shared resident/responder accounts across the capstone ecosystem. Controls login credentials, RBAC role membership, active station assignment, and account lifecycle (active/archived via `SoftDeletes`).
+**Entity Description:** Master account table storing authenticated staff operators (Super Admin, Evacuation Admin, Evacuation Personnel) as well as shared resident/responder accounts across the capstone ecosystem. Controls login credentials, RBAC role membership, and account lifecycle (active/archived via `SoftDeletes`). Station assignments are normalized in `center_personnel_assignments` and security recovery questions in `user_security_questions`.
 
 | Column | Data Type | Constraints | Significance |
 |---|---|---|---|
 | `user_id` | `varchar(255)` | **PK**, NOT NULL | Business-formatted unique identifier (`SUP-YYYY-XXXXXX`, `EAD-YYYY-XXXXXX`, `EPE-YYYY-XXXXXX`) encoding role prefix and creation year for human-readable auditability. |
 | `first_name` | `varchar(100)` | NULL | Operator's given name; combined with `last_name` to derive display names across UI and reports. |
 | `last_name` | `varchar(100)` | NULL | Operator's surname for formal identification in audit trails and printed PDF exports. |
-| `name` | `varchar(255)` | NULL | Stored full display name for compatibility with shared modules and external auth flows. |
 | `username` | `varchar(100)` | NULL, INDEX | Optional alternative login handle used by partner systems in `shared_db`. |
 | `email` | `varchar(255)` | NULL, INDEX | Primary login credential and OTP password-recovery email destination. |
-| `email_verified_at` | `timestamp` | NULL | Timestamp recording email ownership verification when required by authentication workflows. |
 | `password` | `varchar(255)` | NULL | Bcrypt-hashed password protecting system access (hidden from JSON serialization). |
 | `role_id` | `int` | **FK → `roles.role_id`**, NULL, INDEX | Governs RBAC permissions (`1 = Super Admin`, `2 = Evacuation Admin`, `3 = Evacuation Personnel`). |
 | `contact_number` | `varchar(50)` | NULL, INDEX | Staff mobile phone used for account lookup and 6-digit SMS OTP password recovery. |
-| `assigned_center_id` | `varchar(255)` | **FK → `evacuation_centers.evacuation_center_id`**, NULL, INDEX | Denormalized active pointer to the Evacuation Personnel's currently assigned shelter for fast zero-join authorization checks. |
 | `household_id` | `varchar(255)` | **FK → `households.household_id`**, NULL, INDEX | Links resident portal/mobile accounts to their parent household record in `shared_db`. |
 | `member_id` | `varchar(255)` | **FK → `household_members.member_id`**, **UNIQUE**, NULL | Enforces a 1-to-1 binding between a resident login account and a specific household member profile. |
 | `is_active` | `tinyint(1)` | NULL | Account activation flag; prevents deactivated staff from authenticating without losing historical audit references. |
@@ -219,10 +210,6 @@ erDiagram
 | `temp_password` | `varchar(255)` | NULL | Temporary credential field used during initial onboarding (hidden from API responses). |
 | `remember_token` | `varchar(100)` | NULL | Laravel persistent session token for stateful web sessions (hidden from API responses). |
 | `profile_photo` | `varchar(255)` | NULL | Relative storage path for the user's avatar image rendered in navigation bars and staff cards. |
-| `security_question_1` | `varchar(100)` | NULL | First fallback security verification prompt for account recovery in shared modules. |
-| `security_answer_1` | `varchar(255)` | NULL | Hashed answer to the first security question (hidden from API responses). |
-| `security_question_2` | `varchar(100)` | NULL | Second fallback security verification prompt. |
-| `security_answer_2` | `varchar(255)` | NULL | Hashed answer to the second security question (hidden from API responses). |
 | `password_changed_at` | `timestamp` | NULL | Audit timestamp recording the most recent password update or OTP reset. |
 | `created_at` | `datetime` | NULL | Account creation timestamp for administrative lifecycle tracking. |
 | `updated_at` | `timestamp` | NULL | Last profile or permission modification timestamp. |
@@ -231,18 +218,14 @@ erDiagram
 ---
 
 #### 1.2 `roles`
-**Entity Description:** Lookup table defining system authorization roles and module-level capability flags across the shared platform. In EvaTrack, it strictly separates Super Admin, Evacuation Admin, and Evacuation Personnel privileges.
+**Entity Description:** Lookup table defining system authorization roles across the shared platform. In EvaTrack, it strictly separates Super Admin, Evacuation Admin, and Evacuation Personnel privileges; granular web-module and capability grants are normalized into `permissions` and `role_permissions`.
 
 | Column | Data Type | Constraints | Significance |
 |---|---|---|---|
 | `role_id` | `int` | **PK**, NOT NULL | Canonical integer role ID referenced by middleware (`1 = super_admin`, `2 = evac_admin`, `3 = evac_personnel`). |
 | `role_key` | `varchar(50)` | **UNIQUE**, NULL | Machine-readable slug (`super_admin`, `evac_admin`, `evac_personnel`) used in RBAC middleware and frontend route guards. |
 | `role_name` | `varchar(100)` | NULL | Human-readable role title displayed in staff tables, badges, and user management modals. |
-| `name` | `varchar(255)` | NULL | Compatibility display name column used by partner applications sharing `shared_db`. |
 | `base_role_key` | `varchar(80)` | NULL | Parent role classification key for hierarchical role inheritance in shared modules. |
-| `web_modules` | `json` | NULL | JSON list of permitted web modules/routes for dynamic frontend navigation scoping. |
-| `can_manage_personnel` | `tinyint(1)` | NULL | Capability flag indicating whether the role may assign or transfer shelter personnel. |
-| `can_approve_requests` | `tinyint(1)` | NULL | Capability flag indicating whether the role may approve or process resource requisitions. |
 
 ---
 
@@ -265,7 +248,7 @@ erDiagram
 ---
 
 #### 1.4 `center_personnel_assignments`
-**Entity Description:** Authoritative historical and active station-assignment ledger mapping Evacuation Personnel to Evacuation Centers. Complements the cached `users.assigned_center_id` pointer by recording every assignment, transfer, and relief event with full accountability.
+**Entity Description:** Authoritative **Single Source of Truth (SSOT)** station-assignment ledger mapping Evacuation Personnel to Evacuation Centers. Tracks every active deployment, transfer, and relief lifecycle cleanly in 3NF (eliminating the former redundant `users.assigned_center_id` column).
 
 | Column | Data Type | Constraints | Significance |
 |---|---|---|---|
@@ -274,7 +257,6 @@ erDiagram
 | `evacuation_center_id` | `varchar(255)` | **FK → `evacuation_centers.evacuation_center_id`** (`CASCADE`), NOT NULL, INDEX | Identifies the destination evacuation center where the personnel is stationed. |
 | `assigned_by` | `varchar(255)` | **FK → `users.user_id`** (`SET NULL`), NULL, INDEX | Records which Evacuation Admin executed the assignment or transfer for administrative accountability. |
 | `event_id` | `varchar(255)` | **FK → `disaster_events.event_id`** (`SET NULL`), NULL, INDEX | Links the deployment to the specific disaster operation active at the time of assignment. |
-| `role_at_center` | `varchar(100)` | NULL, DEFAULT `'personnel'` | Functional on-site duty title (e.g., `personnel`, `camp_manager`, `intake_officer`). |
 | `status` | `enum('active','completed','transferred')` | NOT NULL, DEFAULT `'active'`, INDEX | Tracks deployment lifecycle so only one active deployment governs current shelter duties while preserving history. |
 | `assigned_at` | `timestamp` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP`, INDEX | Exact timestamp when the staff member assumed duty at the center. |
 | `relieved_at` | `timestamp` | NULL | Exact timestamp when the staff member was transferred or relieved from duty. |
@@ -328,12 +310,9 @@ erDiagram
 
 | Column | Data Type | Constraints | Significance |
 |---|---|---|---|
-| `household_id` | `varchar(255)` | **PK**, NOT NULL | Canonical unique family ID (e.g., `NHH-YYYY-XXXXXX` or walk-in generated ID) encoded into household QR codes. |
-| `household_code` | `varchar(255)` | **UNIQUE**, NULL | Secondary human-readable or QR lookup code guaranteeing unambiguous scanning and manual search. |
-| `household_number` | `varchar(255)` | NULL | Barangay/census household serial number for LGU record cross-referencing. |
+| `household_id` | `varchar(255)` | **PK**, NOT NULL | Canonical unique family ID (e.g., `HH-YYYY-XXXX` or `NHH-YYYY-XXXXXX`) encoded into household QR codes. |
 | `household_name` | `varchar(100)` | NULL | Family surname or household label displayed on intake rosters, room cards, and reports. |
 | `email` | `varchar(255)` | NULL | Household contact email for digital advisories and profile completeness. |
-| `member_count` | `int unsigned` | NOT NULL, DEFAULT `0` | Cached count of registered household members for fast roster summaries and walk-in validation. |
 | `created_by` | `varchar(255)` | **FK → `users.user_id`** (`SET NULL`), NULL, INDEX | Records which staff member registered the household (especially for EvaTrack walk-in registrations). |
 | `address_id` | `int` | **FK → `addresses.address_id`** (`SET NULL`), NULL, INDEX | Links the household to its normalized residential address for barangay/purok filtering and analytics. |
 | `contact_number` | `varchar(50)` | NULL | Primary mobile phone number targeted by EvaTrack's SMS emergency broadcast engine (`SmsGateService` / `TextBeeService`). |
@@ -368,15 +347,7 @@ erDiagram
 | `is_pwd` | `tinyint(1)` | NOT NULL, DEFAULT `0` | Person with Disability vulnerability flag directly driving priority shelter allocation and PWD analytics counts. |
 | `is_senior` | `tinyint(1)` | NOT NULL, DEFAULT `0` | Senior citizen flag (auto-computed at age 60+) used for elderly vulnerability counts and priority medical care. |
 | `is_pregnant` | `tinyint(1)` | NOT NULL, DEFAULT `0` | Pregnancy vulnerability flag (auto-blocked when gender is Male) used for maternal health prioritization and analytics. |
-| `name` | `varchar(255)` | NULL | Denormalized full name synced from legacy/external census payloads. |
-| `sex` | `varchar(1)` | NULL | Single-character sex indicator (`M`/`F`) retained for external census payload compatibility. |
-| `gender` | `varchar(20)` | NULL | Textual gender fallback label retained for legacy/external sync compatibility. |
-| `relation` | `varchar(50)` | NULL | Textual relationship fallback label retained for external sync compatibility. |
-| `civil_status` | `varchar(50)` | NULL | Textual civil status fallback label retained for external sync compatibility. |
 | `religion` | `varchar(100)` | NULL | Religious affiliation helpful for dietary sensitivity (e.g., Halal relief packs) in shelters. |
-| `education_level` | `varchar(100)` | NULL | Textual education level label synced from external household payloads. |
-| `special_needs` | `varchar(50)` | NULL | Concise notes on medical, dietary, mobility, or assistive requirements during shelter stay. |
-| `legacy_member_id` | `varchar(255)` | NULL | Cross-reference ID mapping migrated census records to earlier dataset versions. |
 | `created_at` | `timestamp` | NULL | Record creation timestamp. |
 | `updated_at` | `timestamp` | NULL | Last modification timestamp. |
 | `deleted_at` | `timestamp` | NULL, INDEX | Soft-delete timestamp preserving historical `evacuated_members` audit integrity. |
@@ -388,15 +359,14 @@ erDiagram
 
 | Column | Data Type | Constraints | Significance |
 |---|---|---|---|
-| `status_id` | `int` | **PK**, NOT NULL | Canonical status ID referenced by `evacuation_records.household_status_id` (e.g., `1 = Evacuated`, `6 = Checked Out / Returned Home`). |
+| `status_id` | `int` | **PK**, NOT NULL | Canonical status ID referenced by `evacuation_records.household_status_id` (`1 = safe`, `2 = unsafe`, `3 = needs_help`, `4 = evacuated`, `6 = returned`). |
 | `status_key` | `varchar(50)` | **UNIQUE**, NULL | Stable machine-readable identifier preventing brittle label comparisons in backend queries. |
 | `status_label` | `varchar(100)` | NULL | Human-readable status text rendered on admission badges and dashboards. |
 | `severity_rank` | `tinyint unsigned` | NOT NULL, DEFAULT `0` | Numeric priority ordering allowing dashboards to sort critical/unaccounted households first. |
 | `requires_rescue` | `tinyint(1)` | NOT NULL, DEFAULT `0` | Cross-system flag signaling ResQperation whether this status triggers active rescue dispatch. |
-| `color_hex` | `varchar(7)` | NULL | Standardized UI hex color (e.g., `#10B981`, `#EF4444`) ensuring visual consistency across apps. |
 | `sort_order` | `smallint unsigned` | NOT NULL, DEFAULT `999` | Controls display order in dropdowns and filter lists. |
 | `is_active` | `tinyint(1)` | NOT NULL, DEFAULT `1` | Allows deprecating legacy statuses without breaking historical evacuation records. |
-| `safety_basis` | `varchar(6)` | NULL | Short safety classification grouping (`safe`, `risk`, etc.) used in cross-system status boards. |
+| `safety_basis` | `varchar(6)` | NULL | Short safety classification grouping (`safe`, `unsafe`) used in cross-system status boards. |
 
 ---
 
@@ -406,8 +376,8 @@ erDiagram
 | Column | Data Type | Constraints | Significance |
 |---|---|---|---|
 | `gender_id` | `int` | **PK**, AUTO_INCREMENT | Primary key referenced by `household_members.gender_id`. |
-| `gender_key` | `varchar(20)` | **UNIQUE**, NULL | Canonical machine slug (`male`, `female`, `other`) used in validation logic (e.g., disabling `is_pregnant` for `male`). |
-| `gender_label` | `varchar(20)` | NULL | Human-readable display label (`Male`, `Female`, `Other`) for forms and analytics charts. |
+| `gender_key` | `varchar(20)` | **UNIQUE**, NOT NULL | Canonical machine slug (`male`, `female`, `other`) used in validation logic (e.g., disabling `is_pregnant` for `male`). |
+| `gender_label` | `varchar(20)` | NOT NULL | Human-readable display label (`Male`, `Female`, `Other`) for forms and analytics charts. |
 
 ---
 
@@ -417,8 +387,8 @@ erDiagram
 | Column | Data Type | Constraints | Significance |
 |---|---|---|---|
 | `status_id` | `int` | **PK**, AUTO_INCREMENT | Primary key referenced by `household_members.civil_status_id`. |
-| `status_key` | `varchar(20)` | **UNIQUE**, NULL | Machine-readable key (`single`, `married`, `widowed`, `separated`, `divorced`). |
-| `status_label` | `varchar(100)` | NULL | Display label shown in member creation/edit modals. |
+| `status_key` | `varchar(20)` | **UNIQUE**, NOT NULL | Machine-readable key (`single`, `married`, `widowed`, `separated`, `divorced`). |
+| `status_label` | `varchar(100)` | NOT NULL | Display label shown in member creation/edit modals. |
 
 ---
 
@@ -446,8 +416,8 @@ erDiagram
 | Column | Data Type | Constraints | Significance |
 |---|---|---|---|
 | `vulnerable_group_id` | `int` | **PK**, AUTO_INCREMENT | Primary key referenced by `member_vulnerable_groups.vulnerable_group_id`. |
-| `vulnerable_group_key` | `varchar(20)` | **UNIQUE**, NULL | Machine-readable classification slug used by analytics calculators and filters. |
-| `vulnerable_group_label` | `varchar(100)` | NULL | Human-readable label shown in vulnerability badges and report tables. |
+| `vulnerable_group_key` | `varchar(20)` | **UNIQUE**, NOT NULL | Machine-readable classification slug used by analytics calculators and filters. |
+| `vulnerable_group_label` | `varchar(100)` | NOT NULL | Human-readable label shown in vulnerability badges and report tables. |
 
 ---
 
@@ -457,7 +427,7 @@ erDiagram
 | Column | Data Type | Constraints | Significance |
 |---|---|---|---|
 | `id` | `int` | **PK**, AUTO_INCREMENT | Surrogate primary key for the vulnerability assignment record. |
-| `member_id` | `varchar(255)` | **FK → `household_members.member_id`** (`CASCADE`), **UNIQUE (composite)**, NULL | Links to the vulnerable individual; composite unique key prevents duplicate tagging. |
+| `member_id` | `varchar(255)` | **FK → `household_members.member_id`** (`CASCADE`), **UNIQUE (composite)**, NOT NULL | Links to the vulnerable individual; composite unique key prevents duplicate tagging. |
 | `vulnerable_group_id` | `int` | **FK → `vulnerable_groups.vulnerable_group_id`** (`CASCADE`), **UNIQUE (composite)**, NOT NULL, INDEX | Links to the assigned vulnerability category. |
 
 ---
@@ -470,17 +440,12 @@ erDiagram
 | Column | Data Type | Constraints | Significance |
 |---|---|---|---|
 | `address_id` | `int` | **PK**, AUTO_INCREMENT | Unique address identifier referenced by `households.address_id`. |
-| `street_address` | `int` | NULL | Legacy numeric street reference retained for shared-database schema compatibility. |
 | `street` | `varchar(255)` | NULL | Street or road name of the household residence. |
 | `barangay_id` | `int` | **FK → `barangays.barangay_id`** (`SET NULL`), NULL, INDEX | Normalized Barangay jurisdiction (e.g., Barangay Mambaling) enabling geographic filtering and parent city/province/region resolution. |
-| `barangay_name` | `varchar(255)` | NULL | Denormalized Barangay name cached for fast display without deep joins. |
 | `sitio_id` | `int` | **FK → `sitios.sitio_id`** (`SET NULL`), NULL, INDEX | Normalized Sitio sub-area reference for hyper-local flood/evacuation zone targeting. |
-| `purok_sitio` | `varchar(255)` | NULL | Combined Purok/Sitio text label for quick search and legacy display compatibility. |
 | `house_number` | `varchar(255)` | NULL | Specific house or lot number on the street. |
 | `purok_id` | `int` | **FK → `puroks.purok_id`** (`SET NULL`), NULL, INDEX | Normalized Purok zone reference nested beneath a Sitio. |
 | `zipcode_id` | `int` | **FK → `zipcodes.zipcode_id`** (`SET NULL`), NULL, INDEX | Normalized postal code reference linked to the municipality/city. |
-| `zip_code` | `varchar(50)` | NULL | Cached postal code string (e.g., `6000`) for rapid address formatting. |
-| `full_address` | `varchar(500)` | NULL | Pre-formatted complete residence string displayed in household search and PDF exports. |
 | `is_apartment` | `tinyint(1)` | NULL | Flags multi-unit residential buildings where floor/unit details are needed to locate evacuees. |
 | `building_name` | `varchar(120)` | NULL | Name of apartment, condominium, or compound. |
 | `floor_number` | `varchar(30)` | NULL | Floor level within a multi-story residential structure. |
@@ -569,15 +534,15 @@ erDiagram
 | Column | Data Type | Constraints | Significance |
 |---|---|---|---|
 | `event_id` | `varchar(255)` | **PK**, NOT NULL | Formatted event code (`EVT-YYYYMMDD-XXXXXX`) uniquely scoping all operations for a disaster incident. |
-| `name` | `varchar(100)` | NULL | Official disaster event title (e.g., `"Typhoon Odette"` or `"Mambaling Fire Incident"`) shown across portals and PDF headers. |
-| `type_id` | `int` | **FK → `disaster_types.type_id`** (`RESTRICT`), NOT NULL, INDEX | Primary hazard classification required for every disaster event. |
+| `name` | `varchar(100)` | NOT NULL | Official disaster event title (e.g., `"Typhoon Odette"` or `"Mambaling Fire Incident"`) shown across portals and PDF headers. |
+| `type_id` | `int` | **FK → `disaster_types.type_id`** (`RESTRICT`), NOT NULL, INDEX | Primary hazard classification required for every disaster event (single source of truth). |
 | `severity_level_id` | `int` | **FK → `severity_levels.severity_id`** (`SET NULL`), NULL, INDEX | Threat severity / alert signal rating guiding response urgency. |
-| `started_at` | `datetime` | NULL, COMPOSITE INDEX | Event declaration timestamp defining the start of the operational analytics window. |
+| `started_at` | `datetime` | NOT NULL, COMPOSITE INDEX | Event declaration timestamp defining the start of the operational analytics window. |
 | `ended_at` | `datetime` | NULL, **CHECK (`chk_de_event_timeline`)**, INDEX | Event termination timestamp (`NULL` = currently active); CHECK constraint enforces `ended_at >= started_at`. |
 | `rescue_priority_version` | `bigint unsigned` | NULL | Optimistic concurrency/version counter maintained by ResQperation for synchronized rescue queue ordering. |
 | `created_at` | `timestamp` | NULL | Record creation timestamp. |
 | `updated_at` | `timestamp` | NULL | Last modification timestamp. |
-| `deleted_at` | `timestamp` | NULL, COMPOSITE INDEX | Soft-delete timestamp; deleting an event cleanly detaches `current_event_id`, closes active admissions, and frees unit allocations. |
+| `deleted_at` | `timestamp` | NULL, COMPOSITE INDEX | Soft-delete timestamp; deleting an event automatically marks its `event_center_history` activations inactive, closes active admissions, and frees unit allocations. |
 
 ---
 
@@ -586,7 +551,7 @@ erDiagram
 
 | Column | Data Type | Constraints | Significance |
 |---|---|---|---|
-| `type_id` | `int` | **PK**, NOT NULL | Canonical hazard ID referenced by `disaster_events` and `disaster_event_types`. |
+| `type_id` | `int` | **PK**, NOT NULL | Canonical hazard ID referenced by `disaster_events.type_id`. |
 | `type_code` | `varchar(20)` | **UNIQUE**, NULL | Standardized uppercase machine code (e.g., `TYPHOON`, `FLOOD`) used for icon mapping and API filters. |
 | `type_name` | `varchar(100)` | NULL | Human-readable hazard title displayed on Public Portal banners and reports. |
 | `is_active` | `tinyint(1)` | NULL | Controls whether the hazard category is selectable for new events. |
@@ -596,24 +561,13 @@ erDiagram
 
 ---
 
-#### 4.3 `disaster_event_types`
-**Entity Description:** Many-to-many associative table supporting compound multi-hazard events (e.g., a Typhoon simultaneously triggering Flooding and Landslides).
+#### 4.3 `severity_levels`
+**Entity Description:** Shared threat-severity taxonomy (e.g., PAGASA TCWS 1–5, earthquake intensity, fire scale) linked to `disaster_events` via `disaster_type_severity_levels`.
 
 | Column | Data Type | Constraints | Significance |
 |---|---|---|---|
-| `event_type_id` | `int` | **PK**, AUTO_INCREMENT | Surrogate primary key for the event-hazard association. |
-| `event_id` | `varchar(255)` | **FK → `disaster_events.event_id`** (`CASCADE`), **UNIQUE (composite)**, NULL | Links to the disaster event; paired uniquely with `type_id` to prevent duplicate hazard tags. |
-| `type_id` | `int` | **FK → `disaster_types.type_id`** (`RESTRICT`), **UNIQUE (composite)**, NOT NULL, INDEX | Links to each associated hazard category. |
-
----
-
-#### 4.4 `severity_levels`
-**Entity Description:** Shared threat-severity and incident-priority taxonomy (`low`, `moderate`, `high`, `critical`) used by both `disaster_events` and `center_issue_reports`.
-
-| Column | Data Type | Constraints | Significance |
-|---|---|---|---|
-| `severity_id` | `int` | **PK**, NOT NULL | Primary key referenced by `disaster_events.severity_level_id` and `center_issue_reports.severity_id`. |
-| `severity_key` | `varchar(50)` | **UNIQUE**, NULL | Stable machine key (`low`, `moderate`, `high`, `critical`) driving color-coded badges and escalation sorting. |
+| `severity_id` | `int` | **PK**, NOT NULL | Primary key referenced by `disaster_events.severity_level_id`. |
+| `severity_key` | `varchar(50)` | **UNIQUE**, NULL | Stable machine key (e.g., `tcws_5_critical`, `fire_small_low`) driving color-coded badges and escalation sorting. |
 | `severity_label` | `varchar(100)` | NULL | Display title shown in UI dropdowns, alerts, and reports. |
 | `severity_desc` | `varchar(255)` | NULL | Operational description defining the criteria for each severity tier. |
 
@@ -622,31 +576,25 @@ erDiagram
 ### Domain 5: Evacuation Centers & Operational History
 
 #### 5.1 `evacuation_centers`
-**Entity Description:** Registry of designated shelter facilities (schools, gymnasiums, covered courts, barangay halls). Stores geospatial coordinates for Public Portal interactive maps & OSRM routing, capacity thresholds, live headcount occupancy, and active/inactive operational status (disabled centers are locked from intake and hidden from the Public Portal).
+**Entity Description:** Registry of designated shelter facilities (schools, gymnasiums, covered courts, barangay halls). Stores geospatial coordinates for Public Portal interactive maps & OSRM routing, maximum capacity ceilings, and active/inactive operational status (disabled centers are locked from intake and hidden from the Public Portal). Live headcount occupancy is computed dynamically from `evacuation_records`, active/historical event participation is governed by `event_center_history`, and assigned focal contacts come from `center_personnel_assignments → users`.
 
 | Column | Data Type | Constraints | Significance |
 |---|---|---|---|
 | `evacuation_center_id` | `varchar(255)` | **PK**, NOT NULL | Formatted shelter identifier (`EC-YYYY-XXXXXX`) used across intake, analytics, alerts, and personnel assignments. |
-| `current_event_id` | `varchar(255)` | **FK → `disaster_events.event_id`** (`SET NULL`), NULL, INDEX | Links the center to its currently active disaster operation (`NULL` when standing by between events). |
 | `name` | `varchar(100)` | NULL | Official facility name (e.g., `"Mambaling Elementary School"`) shown on maps, rosters, and PDF exports. |
-| `center_type` | `varchar(80)` | NULL | Structural facility category (e.g., `School`, `Gymnasium`, `Barangay Hall`, `Covered Court`). |
 | `latitude` | `decimal(10,7)` | NULL, **CHECK (`chk_ec_latitude`: -90 to 90)** | High-precision GPS latitude powering Leaflet map markers and OSRM nearest-center routing. |
 | `longitude` | `decimal(10,7)` | NULL, **CHECK (`chk_ec_longitude`: -180 to 180)** | High-precision GPS longitude paired with `latitude` for exact geospatial plotting. |
 | `capacity` | `int` | NULL, **CHECK (`chk_ec_capacity`: >= 0)** | Maximum individual occupancy limit; used to calculate utilization %, vacancy, and overcrowding warnings. |
 | `status` | `varchar(30)` | NOT NULL, DEFAULT `'active'`, COMPOSITE INDEX | Operational state (`active`, `inactive`, `full`, `maintenance`); `inactive` centers are excluded from Public Portal live feeds and blocked from admissions. |
-| `current_occupancy` | `int` | NULL, **CHECK (`chk_ec_occupancy`: >= 0)** | Real-time synchronized individual evacuee headcount maintained by `EloquentEvacuationRepository::syncCenterOccupancy()` (replaces legacy `center_occupancies`). |
-| `contact_person` | `varchar(150)` | NULL | On-site camp focal person or school principal contact name. |
-| `contact_number` | `varchar(30)` | NULL | Direct facility phone number displayed on the Public Portal for resident inquiries. |
 | `osm_address` | `varchar(255)` | NULL | OpenStreetMap / street location label describing the shelter's physical address. |
-| `notes` | `text` | NULL | Operational remarks regarding facility amenities, accessibility ramps, generator availability, or restrictions. |
 | `created_at` | `datetime` | NULL | Facility registration timestamp. |
-| `updated_at` | `datetime` | NULL | Last configuration or occupancy sync timestamp. |
+| `updated_at` | `datetime` | NULL | Last facility configuration update timestamp. |
 | `deleted_at` | `datetime` | NULL, COMPOSITE INDEX | Soft-delete timestamp ensuring historical event records and analytics remain intact if a facility is retired. |
 
 ---
 
 #### 5.2 `event_center_history`
-**Entity Description:** Many-to-many associative history table recording every Evacuation Center activated during each Disaster Event. Preserves historical participation even after `evacuation_centers.current_event_id` is cleared or reassigned to a newer disaster.
+**Entity Description:** Single source of truth (M:N associative table) recording every Evacuation Center activated during each Disaster Event. Joining with `disaster_events` (`ended_at IS NULL AND deleted_at IS NULL`) determines a center's currently active event while permanently preserving historical activations after events conclude.
 
 | Column | Data Type | Constraints | Significance |
 |---|---|---|---|
@@ -667,11 +615,11 @@ erDiagram
 |---|---|---|---|
 | `evacuation_id` | `int` | **PK**, AUTO_INCREMENT | Unique admission ticket ID referenced by `evacuated_members` and `unit_allocations`. |
 | `event_id` | `varchar(255)` | **FK → `disaster_events.event_id`** (`SET NULL`), NULL, COMPOSITE INDEX | Associates the admission with a specific disaster operation for event-scoped analytics and historical filtering. |
-| `household_id` | `varchar(255)` | **FK → `households.household_id`** (`CASCADE`), NULL, COMPOSITE INDEX | Identifies the admitted family; prevents duplicate concurrent active admissions for the same household. |
+| `household_id` | `varchar(255)` | **FK → `households.household_id`** (`CASCADE`), NOT NULL, COMPOSITE INDEX | Identifies the admitted family; prevents duplicate concurrent active admissions for the same household. |
 | `center_id` | `varchar(255)` | **FK → `evacuation_centers.evacuation_center_id`** (`CASCADE`), NULL, COMPOSITE INDEX | Identifies the host evacuation shelter receiving the household. |
-| `household_status_id` | `int` | **FK → `household_statuses.status_id`** (`SET NULL`), NULL, COMPOSITE INDEX | Tracks whether the household is currently checked in (`Evacuated`) or released/checked out (`Not Evacuated` / `Returned Home`). |
-| `evacuated_count` | `int` | NULL | Verified count of household members physically present at the shelter; drives center occupancy and room capacity math. |
-| `method` | `enum('qr','manual')` | NULL | Records intake workflow (`qr` for SafeTrack QR scan; `manual` for search or walk-in registration) for intake-channel analytics. |
+| `household_status_id` | `int` | **FK → `household_statuses.status_id`** (`SET NULL`), NULL, COMPOSITE INDEX | Tracks whether the household is currently checked in (`Evacuated`) or released/checked out (`Returned`). |
+| `evacuated_count` | `int` | NOT NULL, DEFAULT `0` | Verified count of household members physically present at the shelter; drives center occupancy and room capacity math. |
+| `method` | `enum('qr','manual')` | NOT NULL, DEFAULT `'manual'` | Records intake workflow (`qr` for SafeTrack QR scan; `manual` for search or walk-in registration) for intake-channel analytics. |
 | `verified_by` | `varchar(255)` | **FK → `users.user_id`** (`SET NULL`), NULL, INDEX | Identifies the Evacuation Personnel who verified and admitted the household. |
 | `verified_at` | `datetime` | NULL | Timestamp of physical check-in verification used for arrival trend timelines. |
 | `created_at` | `datetime` | NULL | Admission record creation timestamp. |
@@ -686,7 +634,7 @@ erDiagram
 |---|---|---|---|
 | `evacuated_member_id` | `int` | **PK**, AUTO_INCREMENT | Surrogate primary key for the individual member check-in record. |
 | `evacuation_id` | `int` | **FK → `evacuation_records.evacuation_id`** (`CASCADE`), **UNIQUE (composite)**, NOT NULL | Links to the parent household admission ticket; cascades cleanly if an intake is voided. |
-| `member_id` | `varchar(255)` | **FK → `household_members.member_id`** (`CASCADE`), **UNIQUE (composite)**, NULL, INDEX | Links to the physically verified person; composite unique key prevents double-counting the same person in one admission. |
+| `member_id` | `varchar(255)` | **FK → `household_members.member_id`** (`CASCADE`), **UNIQUE (composite)**, NOT NULL, INDEX | Links to the physically verified person; composite unique key prevents double-counting the same person in one admission. |
 | `verified_at` | `datetime` | NULL | Exact timestamp when the individual member's physical presence was confirmed by staff. |
 
 ---
@@ -699,10 +647,10 @@ erDiagram
 | Column | Data Type | Constraints | Significance |
 |---|---|---|---|
 | `unit_id` | `int` | **PK**, AUTO_INCREMENT | Unique room/unit identifier referenced by `unit_allocations.unit_id`. |
-| `center_id` | `varchar(255)` | **FK → `evacuation_centers.evacuation_center_id`** (`CASCADE`), NULL, COMPOSITE INDEX | Links the room/tent to its parent evacuation center. |
-| `name` | `varchar(100)` | NULL | Human-readable room designation (e.g., `"Room 101"`, `"Modular Tent B-2"`). |
+| `center_id` | `varchar(255)` | **FK → `evacuation_centers.evacuation_center_id`** (`CASCADE`), NOT NULL, COMPOSITE INDEX | Links the room/tent to its parent evacuation center. |
+| `name` | `varchar(100)` | NOT NULL | Human-readable room designation (e.g., `"Room 101"`, `"Modular Tent B-2"`). |
 | `type_id` | `int` | **FK → `accommodation_types.type_id`** (`SET NULL`), NULL, INDEX | Categorizes the living quarter type (Classroom, Tent, Covered Court, Isolation Room). |
-| `max_capacity` | `int` | NULL | Maximum individual evacuees permitted inside this unit; enforced before allowing new room allocations. |
+| `max_capacity` | `int` | NOT NULL | Maximum individual evacuees permitted inside this unit; enforced before allowing new room allocations. |
 | `created_at` | `datetime` | NULL | Unit creation timestamp. |
 | `deleted_at` | `datetime` | NULL, COMPOSITE INDEX | Soft-delete timestamp enabling safe unit retirement without invalidating past allocation audits. |
 
@@ -714,8 +662,8 @@ erDiagram
 | Column | Data Type | Constraints | Significance |
 |---|---|---|---|
 | `type_id` | `int` | **PK**, AUTO_INCREMENT | Primary key referenced by `accommodation_units.type_id`. |
-| `type_key` | `varchar(50)` | **UNIQUE**, NULL | Machine-readable slug (`classroom`, `modular_tent`, `gym_floor`, `isolation_room`). |
-| `type_label` | `varchar(100)` | NULL | Display title shown in room management UI and capacity breakdowns. |
+| `type_key` | `varchar(50)` | **UNIQUE**, NOT NULL | Machine-readable slug (`classroom`, `modular_tent`, `gym_floor`, `isolation_room`). |
+| `type_label` | `varchar(100)` | NOT NULL | Display title shown in room management UI and capacity breakdowns. |
 
 ---
 
@@ -728,8 +676,7 @@ erDiagram
 | `evacuation_id` | `int` | **FK → `evacuation_records.evacuation_id`** (`CASCADE`), NOT NULL, INDEX | Identifies the admitted household being assigned to a room. |
 | `unit_id` | `int` | **FK → `accommodation_units.unit_id`** (`CASCADE`), NOT NULL, INDEX | Identifies the assigned classroom, tent, or bay. |
 | `assigned_by` | `varchar(255)` | **FK → `users.user_id`** (`SET NULL`), NULL, INDEX | Records the Evacuation Personnel who performed or updated the room assignment. |
-| `selected_by_resident` | `tinyint(1)` | NULL | Flags whether the resident expressed a specific unit preference (e.g., ground-floor accessibility for PWD/Seniors). |
-| `created_at` | `datetime` | NULL | Exact timestamp when the household was placed into the room. |
+| `created_at` | `datetime` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Exact timestamp when the household was placed into the room. |
 
 ---
 
@@ -745,10 +692,9 @@ erDiagram
 | `reported_by` | `varchar(255)` | **FK → `users.user_id`** (`SET NULL`), NULL, INDEX | Identifies the Evacuation Personnel or Admin who filed the incident report. |
 | `handled_by` | `varchar(255)` | **FK → `users.user_id`** (`SET NULL`), NULL, INDEX | Identifies the Admin or responder assigned to resolve the incident. |
 | `category_id` | `int` | **FK → `center_issue_categories.category_id`** (`RESTRICT`), NOT NULL, INDEX | Classifies the incident domain (medical, sanitation, facility damage, security, food/water). |
-| `title` | `varchar(150)` | NULL | Short headline summarizing the incident for alert feeds and issue tables. |
+| `title` | `varchar(150)` | NOT NULL | Short headline summarizing the incident for alert feeds and issue tables. |
 | `description` | `text` | NULL | Detailed field description, affected rooms/persons, and triage notes. |
-| `severity_id` | `int` | **FK → `severity_levels.severity_id`** (`SET NULL`), NULL, INDEX | Urgency/severity rating (`low`, `moderate`, `high`, `critical`) guiding triage prioritization. |
-| `status_id` | `int` | **FK → `center_issue_report_statuses.status_id`** (`SET NULL`), NULL, COMPOSITE INDEX | Tracks triage workflow state from `pending` through `resolved` or `dismissed`. |
+| `status_id` | `int` | **FK → `center_issue_report_statuses.status_id`** (`SET NULL`), NULL, COMPOSITE INDEX | Tracks triage workflow state from `open` through `resolved` or `closed`. |
 | `attachment_path` | `varchar(255)` | NULL | Storage path to uploaded photographic proof or incident documentation. |
 | `created_at` | `datetime` | NULL, COMPOSITE INDEX | Timestamp when the issue was initially reported (used for response-time analytics). |
 | `updated_at` | `datetime` | NULL | Timestamp of last triage status change or resolution. |
@@ -761,8 +707,8 @@ erDiagram
 | Column | Data Type | Constraints | Significance |
 |---|---|---|---|
 | `category_id` | `int` | **PK**, NOT NULL | Primary key referenced by `center_issue_reports.category_id`. |
-| `category_key` | `varchar(50)` | **UNIQUE**, NULL | Machine slug (`medical_emergency`, `facility_damage`, `sanitation`, `security`, `food_water`). |
-| `category_label` | `varchar(100)` | NULL | Display title shown in filing forms and summary charts. |
+| `category_key` | `varchar(50)` | **UNIQUE**, NOT NULL | Machine slug (`medical_emergency`, `facility_damage`, `sanitation`, `security`, `food_water`). |
+| `category_label` | `varchar(100)` | NOT NULL | Display title shown in filing forms and summary charts. |
 
 ---
 
@@ -772,8 +718,8 @@ erDiagram
 | Column | Data Type | Constraints | Significance |
 |---|---|---|---|
 | `status_id` | `int` | **PK**, NOT NULL | Primary key referenced by `center_issue_reports.status_id`. |
-| `status_key` | `varchar(50)` | **UNIQUE**, NULL | Machine slug (`pending`, `under_review`, `in_progress`, `resolved`, `dismissed`). |
-| `status_label` | `varchar(100)` | NULL | Display status badge label. |
+| `status_key` | `varchar(50)` | **UNIQUE**, NOT NULL | Machine slug (`open`, `in_progress`, `resolved`, `closed`). |
+| `status_label` | `varchar(100)` | NOT NULL | Display status badge label. |
 
 ---
 
@@ -795,52 +741,40 @@ erDiagram
 ### Domain 9: Resource Requests & Logistics Coordination
 
 #### 9.1 `resource_requests`
-**Entity Description:** Requisition table tracking food packs, potable water, hygiene kits, medicines, cots, and manpower requested by Evacuation Centers. Directly shared in `shared_db` with **ResQperation** for cross-system logistics validation, dispatch tracking, and fulfillment.
+**Entity Description:** Requisition table tracking food packs, potable water, hygiene kits, medicines, cots, and manpower requested by Evacuation Centers. Directly shared in `shared_db` with **ResQperation** for cross-system logistics validation, dispatch tracking, and fulfillment. Resource label and category are derived via `resource_type_id → resource_request_types`, and full validation audit metadata (`validator_user_id`, `validated_at`, `validation_notes`) is governed by `request_validations`.
 
 | Column | Data Type | Constraints | Significance |
 |---|---|---|---|
 | `request_id` | `varchar(255)` | **PK**, NOT NULL | Formatted requisition code (`REQ-YYYY-XXXXXX`) tracked end-to-end between EvaTrack and ResQperation. |
 | `request_source` | `varchar(80)` | NULL | Identifies the originating system or portal (e.g., `evatrack`, `resqperation`) for multi-system provenance. |
 | `source_reference` | `varchar(120)` | NULL | External reference ticket ID when correlated with an upstream request or incident. |
-| `category` | `varchar(30)` | NULL | High-level request classification (e.g., `resource`, `manpower`, `medical`, `food`) derived from `resource_request_types`. |
 | `evacuation_center_id` | `varchar(255)` | **FK → `evacuation_centers.evacuation_center_id`** (`SET NULL`), NULL, COMPOSITE INDEX | Shelter facility needing the requested supplies or personnel. |
 | `requested_by` | `varchar(255)` | **FK → `users.user_id`** (`SET NULL`), NULL, INDEX | Evacuation Personnel or Admin who submitted the requisition. |
-| `handled_by` | `varchar(255)` | **FK → `users.user_id`** (`SET NULL`), NULL, INDEX | Admin or logistics officer processing/approving the requisition. |
-| `resource_type_id` | `int` | **FK → `resource_request_types.type_id`** (`SET NULL`), NULL, INDEX | Normalized reference to the standardized supply/inventory catalog item. |
-| `resource_type` | `varchar(100)` | NULL | Snapshot label of the requested resource type for historical readability and reports. |
-| `item_name` | `varchar(150)` | NULL | Specific item name (e.g., `"Family Food Pack"`, `"Bottled Water 1L"`) for warehouse picking. |
+| `handled_by` | `varchar(255)` | **FK → `users.user_id`** (`SET NULL`), NULL, INDEX | Admin or logistics officer processing/validating/approving the requisition. |
+| `resource_type_id` | `int` | **FK → `resource_request_types.type_id`** (`SET NULL`), NULL, INDEX | Normalized reference to the standardized supply/inventory catalog item (derives `resource_type` label and `category`). |
+| `item_name` | `varchar(150)` | NULL | Specific item name (e.g., `"Family Food Pack"`, `"Bottled Water 1L"`) for warehouse picking or custom `"Other"` requests. |
 | `quantity` | `int` | NULL | Requested numeric volume of items or manpower units. |
 | `unit` | `varchar(50)` | NULL | Unit of measurement (e.g., `packs`, `boxes`, `liters`, `personnel`). |
 | `description` | `text` | NULL | Operational justification, beneficiary count, or special delivery notes. |
 | `destination` | `varchar(255)` | NULL | Delivery drop-off point or specific shelter building/gate instructions. |
-| `status_id` | `int` | **FK → `resource_request_status.status_id`** (`SET NULL`), NULL, COMPOSITE INDEX | Current logistics fulfillment state (`pending`, `approved`, `in_transit`, `delivered`, `rejected`). |
-| `validation_status` | `varchar(30)` | NOT NULL, DEFAULT `'needs_validation'` | Cross-system verification state (`needs_validation`, `validated`, `rejected`) used by ResQperation before dispatch release. |
-| `validation_notes` | `text` | NULL | Remarks recorded by the validator explaining approval adjustments or denial reasons. |
-| `validated_by_user_id` | `varchar(255)` | **FK → `users.user_id`** (`SET NULL`), NULL, INDEX | Officer who validated the authenticity and urgency of the requisition. |
-| `validated_at` | `datetime` | NULL | Timestamp when logistics validation was completed. |
+| `status_id` | `int` | **FK → `resource_request_status.status_id`** (`SET NULL`), NULL, COMPOSITE INDEX | Current logistics fulfillment state (`pending`, `acknowledged`, `approved`, `rejected`, `delivered`). |
+| `validation_status` | `varchar(30)` | NOT NULL, DEFAULT `'needs_validation'` | Cross-system verification state (`needs_validation`, `verified`, `forwarded`, `returned`, `fulfilled`, `cancelled`) used by ResQperation before dispatch release. |
 | `released_for_tracking_at` | `datetime` | NULL | Timestamp when the validated requisition entered active delivery tracking. |
 | `tracking_reference` | `varchar(120)` | NULL | Dispatch/waybill tracking number linking the request to physical relief transport. |
-| `urgency_id` | `int` | NULL, INDEX | Optional numeric urgency indicator retained for backward compatibility after removal of `urgency_levels`. |
 | `created_at` | `datetime` | NULL, COMPOSITE INDEX | Timestamp when the requisition was filed. |
 | `updated_at` | `datetime` | NULL | Timestamp of last status update or fulfillment. |
 
 ---
 
 #### 9.2 `resource_request_types`
-**Entity Description:** Normalized catalog of standard relief supplies, depots, and requisition categories used by EvaTrack's normalized resource-request UI and shared logistics inventory.
+**Entity Description:** Normalized 4-column lookup catalog of preset supply and manpower requisition types (`resource`, `personnel`, `other`) used by EvaTrack's resource request forms and ResQperation validation. *(Warehouse stock, depots, and expiration batches live in TrackingAid's `items` and `stock_batches` tables.)*
 
 | Column | Data Type | Constraints | Significance |
 |---|---|---|---|
 | `type_id` | `int` | **PK**, AUTO_INCREMENT | Primary key referenced by `resource_requests.resource_type_id`. |
-| `type_key` | `varchar(60)` | **UNIQUE**, NOT NULL | Stable machine-readable catalog slug preventing duplicate resource definitions. |
-| `type_label` | `varchar(100)` | NOT NULL | Human-readable label shown in EvaTrack's resource request dropdowns. |
-| `category` | `varchar(30)` | NOT NULL, DEFAULT `'resource'`, INDEX | Groups items into operational categories (`food`, `water`, `medical`, `hygiene`, `shelter`, `manpower`). |
-| `resource_type` | `varchar(100)` | NULL | Standardized resource group classification mirrored onto `resource_requests`. |
-| `item_name` | `varchar(150)` | NULL | Standard inventory item name. |
-| `quantity` | `int` | NULL, DEFAULT `0` | Reference stock level or default pack quantity available in depot inventory. |
-| `unit` | `varchar(50)` | NULL | Default measurement unit (`packs`, `kits`, `boxes`, `units`). |
-| `storage_depot` | `varchar(150)` | NULL | Warehouse or barangay depot location storing this supply item. |
-| `exp_date` | `date` | NULL | Expiration date for perishable food or medical supplies enabling FEFO (First-Expired, First-Out) tracking. |
+| `type_key` | `varchar(60)` | **UNIQUE**, NOT NULL | Stable machine-readable catalog slug preventing duplicate resource definitions (e.g., `food_packs`, `medical_team`, `other`). |
+| `type_label` | `varchar(100)` | NOT NULL | Human-readable label shown in EvaTrack's resource request dropdowns and derived onto `resource_requests`. |
+| `category` | `varchar(30)` | NOT NULL, DEFAULT `'resource'`, INDEX | High-level requisition group (`resource`, `personnel`, `other`) also driving automatic default unit (`personnel` vs `units`). |
 
 ---
 
@@ -850,8 +784,8 @@ erDiagram
 | Column | Data Type | Constraints | Significance |
 |---|---|---|---|
 | `status_id` | `int` | **PK**, NOT NULL | Primary key referenced by `resource_requests.status_id`. |
-| `status_key` | `varchar(50)` | **UNIQUE**, NULL | Machine slug (`pending`, `acknowledged`, `approved`, `rejected`, `delivered`). |
-| `status_label` | `varchar(100)` | NULL | Display status label used across EvaTrack and ResQperation boards. |
+| `status_key` | `varchar(50)` | **UNIQUE**, NOT NULL | Machine slug (`pending`, `acknowledged`, `approved`, `rejected`, `delivered`). |
+| `status_label` | `varchar(100)` | NOT NULL | Display status label used across EvaTrack and ResQperation boards. |
 
 ---
 
@@ -883,10 +817,10 @@ erDiagram
 | `evacuation_event_id` | `varchar(255)` | **FK → `disaster_events.event_id`** (`SET NULL`), NULL, COMPOSITE INDEX | Links the alert to an active disaster event for event-scoped communication reporting. |
 | `evacuation_center_id` | `varchar(255)` | **FK → `evacuation_centers.evacuation_center_id`** (`SET NULL`), NULL, COMPOSITE INDEX | Optional shelter target when an advisory applies specifically to evacuees of one center. |
 | `scheduled_at` | `datetime` | NULL, COMPOSITE INDEX | Planned dispatch time processed by the `ProcessRecurringAlerts` scheduler (`NULL` = immediate send). |
-| `is_recurring` | `tinyint(1)` | NULL | Flag enabling automated repeated alert dispatches during ongoing emergencies. |
+| `is_recurring` | `tinyint(1)` | NOT NULL, DEFAULT `0` | Flag enabling automated repeated alert dispatches during ongoing emergencies. |
 | `recurrence_type_id` | `int` | **FK → `recurrence_types.type_id`** (`SET NULL`), NULL, INDEX | Normalized recurrence pattern (`hourly`, `daily`, `custom`) governing automated repeat cadence. |
 | `recurrence_end_at` | `datetime` | NULL | Cutoff datetime after which recurring transmissions automatically halt. |
-| `last_sent_at` | `datetime` | NULL | Timestamp of the most recent actual dispatch cycle; prevents duplicate sends within the same interval. |
+| `last_sent_at` | `datetime` | NULL | Timestamp of the most recent actual dispatch cycle (stamped on both immediate and recurring sends). |
 | `created_at` | `datetime` | NULL, COMPOSITE INDEX | Broadcast creation timestamp. |
 | `channel` | `varchar(50)` | NULL | Selected delivery medium (`sms`, `push`, `both`) controlling which gateway services execute. |
 | `status` | `varchar(50)` | NULL, COMPOSITE INDEX | Overall broadcast state (`scheduled`, `sending`, `sent`, `partial`, `failed`, `cancelled`). |
@@ -895,28 +829,24 @@ erDiagram
 | `onesignal_id` | `varchar(36)` | NULL | Primary OneSignal notification UUID returned after Push API dispatch. |
 | `onesignal_ids_json` | `json` | NULL | Array of OneSignal batch UUIDs when large recipient lists are chunked across multiple Push API requests. |
 | `feed_payload_json` | `json` | NULL | Extensible JSON metadata storing custom recurrence intervals (`recurrence_interval_minutes/value/unit`) and rich feed payloads. |
-| `advisory_source` | `varchar(16)` | NULL | External advisory agency code (e.g., `PAGASA`, `PHIVOLCS`, `LGU`) for official weather/hazard bulletins. |
-| `advisory_fingerprint` | `varchar(64)` | **UNIQUE**, NULL | SHA-256 content hash ensuring identical external advisories are never re-broadcasted accidentally. |
-| `advisory_title` | `varchar(255)` | NULL | Headline title for Push notifications and public advisory feeds. |
-| `advisory_source_url` | `text` | NULL | Canonical reference URL to the official external agency bulletin. |
+| `title` | `varchar(255)` | NULL | Optional broadcast headline title for Push notifications and SafeTrack alerts. *(Official PAGASA/PHIVOLCS agency advisories are stored separately in `official_advisories`.)* |
 
 ---
 
 #### 10.2 `notification_recipients`
-**Entity Description:** Audience targeting and resident-acknowledgment pivot linking each `notifications` broadcast to every targeted `households` record, tracking read and acknowledgment receipts.
+**Entity Description:** Audience targeting and resident-acknowledgment pivot linking each `notifications` broadcast to every targeted `households` record, using `acknowledged_at` as the single source of truth for receipt confirmation.
 
 | Column | Data Type | Constraints | Significance |
 |---|---|---|---|
 | `id` | `int` | **PK**, AUTO_INCREMENT | Surrogate primary key for the recipient delivery entry. |
 | `notification_id` | `int` | **FK → `notifications.notif_id`** (`CASCADE`), **UNIQUE (composite)**, NOT NULL | Links to the parent broadcast; unique pair prevents targeting the same household twice in one broadcast. |
 | `household_id` | `varchar(255)` | **FK → `households.household_id`** (`CASCADE`), **UNIQUE (composite)**, NULL, INDEX | Identifies the targeted resident household. |
-| `read_at` | `datetime` | NULL | Timestamp when the resident opened the alert on their mobile app. |
-| `acknowledged_at` | `datetime` | NULL | Timestamp when the resident explicitly confirmed receipt/compliance with an evacuation advisory. |
+| `acknowledged_at` | `datetime` | NULL | Single source of truth timestamp when the resident opened/confirmed receipt of an evacuation advisory. |
 
 ---
 
 #### 10.3 `notification_logs`
-**Entity Description:** Low-level per-channel transmission audit log recording every individual SMS (`SmsGateService` / `TextBeeService`) and Push (`OneSignalService`) API call outcome, retry count, and external gateway message ID. Powers EvaTrack's broadcast delivery-rate analytics.
+**Entity Description:** Low-level per-channel transmission audit log recording every individual SMS (`SmsGateService` / `TextBeeService`) and Push (`OneSignalService`) API call outcome and external gateway message ID. Powers EvaTrack's broadcast delivery-rate analytics.
 
 | Column | Data Type | Constraints | Significance |
 |---|---|---|---|
@@ -926,7 +856,6 @@ erDiagram
 | `channel_id` | `int` | **FK → `notification_channels.channel_id`** (`RESTRICT`), NOT NULL, INDEX | Records whether this attempt used `sms` or `push`. |
 | `status_id` | `int` | **FK → `notification_statuses.status_id`** (`RESTRICT`), NOT NULL, INDEX | Records exact transmission outcome (`pending`, `sent`, `delivered`, `failed`) for delivery-rate KPIs. |
 | `sent_at` | `datetime` | NULL | Exact timestamp when the gateway API request was executed. |
-| `retry_count` | `int` | NULL | Number of delivery retry attempts performed on transient carrier/network failures. |
 | `external_message_id` | `varchar(255)` | NULL | Provider tracking ID returned by `sms-gate.app`, TextBee, or OneSignal for external delivery troubleshooting. |
 
 ---
@@ -937,8 +866,8 @@ erDiagram
 | Column | Data Type | Constraints | Significance |
 |---|---|---|---|
 | `channel_id` | `int` | **PK**, NOT NULL | Primary key referenced by `notification_logs.channel_id`. |
-| `channel_key` | `varchar(50)` | **UNIQUE**, NULL | Machine slug (`sms`, `push`) used by `BroadcastMetricsCalculator` to segment SMS vs Push metrics. |
-| `channel_label` | `varchar(100)` | NULL | Display label shown in delivery logs and analytics charts. |
+| `channel_key` | `varchar(50)` | **UNIQUE**, NOT NULL | Machine slug (`sms`, `push`) used by `BroadcastMetricsCalculator` to segment SMS vs Push metrics. |
+| `channel_label` | `varchar(100)` | NOT NULL | Display label shown in delivery logs and analytics charts. |
 
 ---
 
@@ -948,24 +877,24 @@ erDiagram
 | Column | Data Type | Constraints | Significance |
 |---|---|---|---|
 | `status_id` | `int` | **PK**, NOT NULL | Primary key referenced by `notification_logs.status_id`. |
-| `status_key` | `varchar(50)` | **UNIQUE**, NULL | Machine slug driving success/failure rate formulas in broadcast analytics. |
-| `status_label` | `varchar(100)` | NULL | Human-readable delivery status badge text. |
+| `status_key` | `varchar(50)` | **UNIQUE**, NOT NULL | Machine slug driving success/failure rate formulas in broadcast analytics. |
+| `status_label` | `varchar(100)` | NOT NULL | Human-readable delivery status badge text. |
 
 ---
 
 #### 10.6 `recurrence_types`
-**Entity Description:** Lookup table defining recurring alert interval schedules (`once`, `hourly`, `daily`, `custom`).
+**Entity Description:** Lookup table defining recurring alert interval schedules (`hourly`, `daily`, `weekly`, `custom`).
 
 | Column | Data Type | Constraints | Significance |
 |---|---|---|---|
 | `type_id` | `int` | **PK**, AUTO_INCREMENT | Primary key referenced by `notifications.recurrence_type_id`. |
-| `type_key` | `varchar(50)` | **UNIQUE**, NULL | Machine key parsed by `ProcessRecurringAlerts` to compute the next execution time. |
-| `type_label` | `varchar(100)` | NULL | Display label shown in EvaTrack's Alert Schedule Panel. |
+| `type_key` | `varchar(50)` | **UNIQUE**, NOT NULL | Machine key parsed by `ProcessRecurringAlerts` to compute the next execution time. |
+| `type_label` | `varchar(100)` | NOT NULL | Display label shown in EvaTrack's Alert Schedule Panel. |
 
 ---
 
 #### 10.7 `device_tokens`
-**Entity Description:** Registry of mobile push endpoints (OneSignal Player IDs / Expo Push Tokens) and device telemetry shared across the resident mobile app and EvaTrack's Push notification service (`OneSignalService`).
+**Entity Description:** Registry of mobile push endpoints (OneSignal Player IDs / FCM Push Tokens) and device telemetry shared across the resident mobile app, ResQperation, SafeTrack, and EvaTrack's Push notification service (`OneSignalService`).
 
 | Column | Data Type | Constraints | Significance |
 |---|---|---|---|
@@ -982,7 +911,6 @@ erDiagram
 | `app_role` | `varchar(30)` | NULL | Distinguishes resident app installations from responder app installations. |
 | `push_provider` | `varchar(50)` | NULL | Active push gateway provider (`onesignal`, `expo`, `fcm`). |
 | `player_id` | `varchar(255)` | NULL | OneSignal Player / Subscription ID targeted by EvaTrack's `OneSignalService`. |
-| `expo_push_token` | `varchar(255)` | NULL | Expo Push notification token for React Native / Expo clients. |
 | `push_token` | `varchar(255)` | NULL | Generic push token column supporting unified push routing. |
 | `one_signal_user_id` | `varchar(255)` | NULL | OneSignal External User ID alias for cross-device notification targeting. |
 | `battery_level` | `int` | NULL | Last reported battery percentage (0–100) for field device health telemetry. |
@@ -1021,13 +949,13 @@ erDiagram
 | `total_households` | `int unsigned` | NOT NULL, DEFAULT `0` | Total active evacuated households in the snapshot scope. |
 | `total_population` | `int` | NULL | Total population count captured in the snapshot scope. |
 | `total_evacuees` | `int unsigned` | NOT NULL, DEFAULT `0` | Cumulative verified individual evacuees within the period. |
-| `total_males` / `male_count` | `int unsigned` / `int` | NOT NULL / NULL | Male evacuee count (paired cumulative & snapshot columns supporting both EvaTrack and SafeTrack reporting schemas). |
-| `total_females` / `female_count` | `int unsigned` / `int` | NOT NULL / NULL | Female evacuee count for gender-disaggregated DROMIC statistics. |
-| `total_children` / `children_count` | `int unsigned` / `int` | NOT NULL / NULL | Evacuated minors (`< 18` years old) for child-protection and milk/school-kit planning. |
-| `total_adults` / `adult_count` | `int unsigned` / `int` | NOT NULL / NULL | Evacuated working-age adults (`18–59` years old). |
-| `total_seniors` / `elderly_count` | `int unsigned` / `int` | NOT NULL / NULL | Evacuated senior citizens (`60+` years old) for geriatric medical planning. |
-| `total_pwd` / `pwd_count` | `int unsigned` / `int` | NOT NULL / NULL | Evacuated Persons with Disabilities for accessibility and assistive-device allocation. |
-| `total_pregnant` / `pregnant_count` | `int unsigned` / `int` | NOT NULL / NULL | Evacuated pregnant women for maternal/prenatal health prioritization. |
+| `total_males` | `int unsigned` | NOT NULL, DEFAULT `0` | Male evacuee count (unified across EvaTrack snapshots and SafeTrack reporting). |
+| `total_females` | `int unsigned` | NOT NULL, DEFAULT `0` | Female evacuee count for gender-disaggregated DROMIC statistics. |
+| `total_children` | `int unsigned` | NOT NULL, DEFAULT `0` | Evacuated minors (`< 18` years old) for child-protection and milk/school-kit planning. |
+| `total_adults` | `int unsigned` | NOT NULL, DEFAULT `0` | Evacuated working-age adults (`18–59` years old). |
+| `total_seniors` | `int unsigned` | NOT NULL, DEFAULT `0` | Evacuated senior citizens (`60+` years old) for geriatric medical planning. |
+| `total_pwd` | `int unsigned` | NOT NULL, DEFAULT `0` | Evacuated Persons with Disabilities for accessibility and assistive-device allocation. |
+| `total_pregnant` | `int unsigned` | NOT NULL, DEFAULT `0` | Evacuated pregnant women for maternal/prenatal health prioritization. |
 | `recorded_at` | `datetime` | NULL | Exact timestamp when the statistical calculation was captured. |
 | `created_at` | `timestamp` | NULL | Row insertion timestamp. |
 | `updated_at` | `timestamp` | NULL | Last rollup refresh timestamp. |
@@ -1069,8 +997,7 @@ Every foreign-key relationship below is verified directly against `docs/current_
 | # | Parent Table (Referenced) | Child Table (Origin) | Foreign Key Column → Referenced Column | Cardinality (Parent → Child) | Referential Action (`DELETE` / `UPDATE`) | Functional Significance |
 |---|---|---|---|---|---|---|
 | 1 | `roles` | `users` | `role_id` → `role_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Assigns each staff or resident user to an authorization role tier. |
-| 2 | `evacuation_centers` | `users` | `assigned_center_id` → `evacuation_center_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Cached active station pointer for fast Evacuation Personnel shelter scoping. |
-| 3 | `households` | `users` | `household_id` → `household_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Links resident portal/mobile accounts to their household family record. |
+| 2 | `households` | `users` | `household_id` → `household_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Links resident portal/mobile accounts to their household family record. |
 | 4 | `household_members` | `users` | `member_id` → `member_id` | `0..1 : 0..1` (`UNIQUE`) | `SET NULL` / `CASCADE` | One-to-one binding between an individual member profile and their login account. |
 | 5 | `users` | `personal_access_tokens` | `tokenable_id` → `user_id` *(polymorphic)* | `1 : N` | App-managed | Allows a user to hold multiple active Sanctum API bearer tokens across devices. |
 | 6 | `users` | `user_notifications` | `user_id` → `user_id` | `1 : N` | `CASCADE` / `CASCADE` | Delivers in-app operational notifications to specific authenticated staff accounts. |
@@ -1098,59 +1025,54 @@ Every foreign-key relationship below is verified directly against `docs/current_
 | 28 | `sitios` | `addresses` | `sitio_id` → `sitio_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Refines address location to a specific Sitio sub-area. |
 | 29 | `puroks` | `addresses` | `purok_id` → `purok_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Refines address location to a specific neighborhood Purok. |
 | 30 | `zipcodes` | `addresses` | `zipcode_id` → `zipcode_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Attaches a standardized postal code to the address record. |
-| 31 | `disaster_types` | `disaster_events` | `type_id` → `type_id` | `1 : N` | `RESTRICT` / `CASCADE` | Assigns a mandatory primary hazard type to every disaster event. |
+| 31 | `disaster_types` | `disaster_events` | `type_id` → `type_id` | `1 : N` | `RESTRICT` / `CASCADE` | Assigns a mandatory primary hazard type to every disaster event (SSOT). |
 | 32 | `severity_levels` | `disaster_events` | `severity_level_id` → `severity_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Classifies the alert level / severity rating of a disaster operation. |
-| 33 | `disaster_events` | `disaster_event_types` | `event_id` → `event_id` | `M : N` *(bridge)* | `CASCADE` / `CASCADE` | Supports compound multi-hazard events linked to multiple hazard types. |
-| 34 | `disaster_types` | `disaster_event_types` | `type_id` → `type_id` | `M : N` *(bridge)* | `RESTRICT` / `CASCADE` | Links each hazard category to all multi-hazard events exhibiting it. |
-| 35 | `disaster_events` | `evacuation_centers` | `current_event_id` → `event_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Indicates which active disaster operation a shelter is currently serving. |
-| 36 | `disaster_events` | `event_center_history` | `event_id` → `event_id` | `M : N` *(bridge)* | `CASCADE` / `CASCADE` | Permanently logs every evacuation center activated during a disaster event. |
-| 37 | `evacuation_centers` | `event_center_history` | `evacuation_center_id` → `evacuation_center_id` | `M : N` *(bridge)* | `CASCADE` / `CASCADE` | Permanently logs every disaster event in which a shelter participated. |
-| 38 | `disaster_events` | `evacuation_records` | `event_id` → `event_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Scopes each household admission record to a specific disaster event. |
-| 39 | `households` | `evacuation_records` | `household_id` → `household_id` | `0..1 : N` | `CASCADE` / `CASCADE` | Tracks all historical and current evacuation stays for a family across disasters. |
-| 40 | `evacuation_centers` | `evacuation_records` | `center_id` → `evacuation_center_id` | `0..1 : N` | `CASCADE` / `CASCADE` | Aggregates all household admissions hosted by a specific evacuation center. |
-| 41 | `household_statuses` | `evacuation_records` | `household_status_id` → `status_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Distinguishes currently checked-in families from checked-out/released families. |
-| 42 | `users` | `evacuation_records` | `verified_by` → `user_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Audits which Evacuation Personnel verified and admitted the household. |
-| 43 | `evacuation_records` | `evacuated_members` | `evacuation_id` → `evacuation_id` | `1 : N` | `CASCADE` / `CASCADE` | Breaks down a household admission into the exact individual members physically present. |
-| 44 | `household_members` | `evacuated_members` | `member_id` → `member_id` | `0..1 : N` | `CASCADE` / `CASCADE` | Tracks an individual person's shelter check-in history across events. |
-| 45 | `evacuation_centers` | `accommodation_units` | `center_id` → `evacuation_center_id` | `0..1 : N` | `CASCADE` / `CASCADE` | Subdivides an evacuation center into manageable classrooms, tents, or zones. |
-| 46 | `accommodation_types` | `accommodation_units` | `type_id` → `type_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Standardizes the structural category of each shelter living unit. |
-| 47 | `evacuation_records` | `unit_allocations` | `evacuation_id` → `evacuation_id` | `1 : N` | `CASCADE` / `CASCADE` | Assigns an admitted household to one (or split) interior accommodation unit(s). |
-| 48 | `accommodation_units` | `unit_allocations` | `unit_id` → `unit_id` | `1 : N` | `CASCADE` / `CASCADE` | Tracks all admitted households occupying a given room/tent to enforce `max_capacity`. |
-| 49 | `users` | `unit_allocations` | `assigned_by` → `user_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Audits which staff member assigned the household to the room. |
-| 50 | `evacuation_centers` | `center_issue_reports` | `evacuation_center_id` → `evacuation_center_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Associates field incident tickets with the affected evacuation center. |
-| 51 | `users` | `center_issue_reports` | `reported_by` → `user_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Identifies the staff member who reported the center incident. |
-| 52 | `users` | `center_issue_reports` | `handled_by` → `user_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Identifies the Admin/responder handling incident resolution. |
-| 53 | `center_issue_categories` | `center_issue_reports` | `category_id` → `category_id` | `1 : N` | `RESTRICT` / `CASCADE` | Categorizes every center issue into a structured incident domain. |
-| 54 | `severity_levels` | `center_issue_reports` | `severity_id` → `severity_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Rates the severity/priority of the reported shelter incident. |
-| 55 | `center_issue_report_statuses` | `center_issue_reports` | `status_id` → `status_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Tracks the triage workflow state of the issue report. |
-| 56 | `evacuation_centers` | `resource_requests` | `evacuation_center_id` → `evacuation_center_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Links supply/manpower requisitions to the requesting evacuation center. |
-| 57 | `users` | `resource_requests` | `requested_by` → `user_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Identifies the shelter operator who submitted the requisition. |
-| 58 | `users` | `resource_requests` | `handled_by` → `user_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Identifies the logistics/admin officer processing the requisition. |
-| 59 | `users` | `resource_requests` | `validated_by_user_id` → `user_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Identifies the authority who validated the requisition for dispatch tracking. |
-| 60 | `resource_request_types` | `resource_requests` | `resource_type_id` → `type_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Normalizes requisitions against the standardized relief supply catalog. |
-| 61 | `resource_request_status` | `resource_requests` | `status_id` → `status_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Tracks requisition fulfillment progress across EvaTrack and ResQperation. |
-| 62 | `users` | `notifications` | `sent_by` → `user_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Audits which Evacuation Admin initiated each public alert broadcast. |
-| 63 | `disaster_events` | `notifications` | `evacuation_event_id` → `event_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Associates emergency bulletins with their corresponding disaster event. |
-| 64 | `evacuation_centers` | `notifications` | `evacuation_center_id` → `evacuation_center_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Scopes center-specific advisories to a designated evacuation facility. |
-| 65 | `recurrence_types` | `notifications` | `recurrence_type_id` → `type_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Defines automated repeat intervals for recurring emergency broadcasts. |
-| 66 | `notifications` | `notification_recipients` | `notification_id` → `notif_id` | `M : N` *(bridge)* | `CASCADE` / `CASCADE` | Maps each broadcast campaign to every targeted resident household. |
-| 67 | `households` | `notification_recipients` | `household_id` → `household_id` | `M : N` *(bridge)* | `CASCADE` / `CASCADE` | Tracks every emergency alert received, read, and acknowledged by a household. |
-| 68 | `notifications` | `notification_logs` | `notification_id` → `notif_id` | `1 : N` | `CASCADE` / `CASCADE` | Records every per-channel gateway transmission attempt for a broadcast. |
-| 69 | `households` | `notification_logs` | `household_id` → `household_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Preserves SMS/Push dispatch audit logs per recipient household. |
-| 70 | `notification_channels` | `notification_logs` | `channel_id` → `channel_id` | `1 : N` | `RESTRICT` / `CASCADE` | Classifies each dispatch log entry as `sms` or `push`. |
-| 71 | `notification_statuses` | `notification_logs` | `status_id` → `status_id` | `1 : N` | `RESTRICT` / `CASCADE` | Records exact transmission status (`sent`, `delivered`, `failed`) for KPI reporting. |
-| 72 | `households` | `device_tokens` | `household_id` → `household_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Resolves all active mobile push endpoints registered to a household. |
-| 73 | `household_members` | `device_tokens` | `member_id` → `member_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Associates a registered mobile device with a specific individual resident. |
-| 74 | `users` | `device_tokens` | `user_id` → `user_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Associates a registered mobile device with an authenticated user account. |
-| 75 | `personal_access_tokens` | `device_tokens` | `selection_token_id` → `id` | `0..1 : N` | `SET NULL` / `RESTRICT` | Links the active device registration to its live Sanctum authentication token. |
-| 76 | `disaster_events` | `analytics` | `evacuation_event_id` → `event_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Stores time-series statistical snapshots scoped to a disaster event. |
-| 77 | `evacuation_centers` | `analytics` | `evacuation_center_id` → `evacuation_center_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Stores per-center demographic and population rollup snapshots. |
-| 78 | `barangays` | `analytics` | `barangay_id` → `barangay_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Stores barangay-level geographic rollup snapshots. |
-| 79 | `analytics_job_status` | `analytics_job_logs` | `status_id` → `status_id` | `1 : N` | `RESTRICT` / `CASCADE` | Tracks execution outcome of every scheduled analytics snapshot generation run. |
-| 80 | `center_issue_reports` | `center_issue_report_comments` | `report_id` → `report_id` | `1 : N` | `CASCADE` / `CASCADE` | Stores chronological staff discussion comments attached to a center issue report. |
-| 81 | `users` | `center_issue_report_comments` | `user_id` → `user_id` | `1 : N` | `CASCADE` / `CASCADE` | Attributes each issue comment to its authenticated staff author. |
-| 82 | `resource_requests` | `resource_request_comments` | `request_id` → `request_id` | `1 : N` | `CASCADE` / `CASCADE` | Stores chronological logistics coordination comments attached to a resource request. |
-| 83 | `users` | `resource_request_comments` | `user_id` → `user_id` | `1 : N` | `CASCADE` / `CASCADE` | Attributes each resource request comment to its authenticated staff author. |
+| 33 | `disaster_events` | `event_center_history` | `event_id` → `event_id` | `M : N` *(bridge)* | `CASCADE` / `CASCADE` | Single source of truth for both active and historical center activations per disaster event. |
+| 34 | `evacuation_centers` | `event_center_history` | `evacuation_center_id` → `evacuation_center_id` | `M : N` *(bridge)* | `CASCADE` / `CASCADE` | Permanently logs every disaster event in which a shelter participated. |
+| 35 | `disaster_events` | `evacuation_records` | `event_id` → `event_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Scopes each household admission record to a specific disaster event. |
+| 36 | `households` | `evacuation_records` | `household_id` → `household_id` | `1 : N` | `CASCADE` / `CASCADE` | Tracks all historical and current evacuation stays for a family across disasters. |
+| 37 | `evacuation_centers` | `evacuation_records` | `center_id` → `evacuation_center_id` | `0..1 : N` | `CASCADE` / `CASCADE` | Aggregates all household admissions hosted by a specific evacuation center. |
+| 38 | `household_statuses` | `evacuation_records` | `household_status_id` → `status_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Distinguishes currently checked-in families from checked-out/released families. |
+| 39 | `users` | `evacuation_records` | `verified_by` → `user_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Audits which Evacuation Personnel verified and admitted the household. |
+| 40 | `evacuation_records` | `evacuated_members` | `evacuation_id` → `evacuation_id` | `1 : N` | `CASCADE` / `CASCADE` | Breaks down a household admission into the exact individual members physically present. |
+| 41 | `household_members` | `evacuated_members` | `member_id` → `member_id` | `1 : N` | `CASCADE` / `CASCADE` | Tracks an individual person's shelter check-in history across events. |
+| 42 | `evacuation_centers` | `accommodation_units` | `center_id` → `evacuation_center_id` | `1 : N` | `CASCADE` / `CASCADE` | Subdivides an evacuation center into manageable classrooms, tents, or zones. |
+| 43 | `accommodation_types` | `accommodation_units` | `type_id` → `type_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Standardizes the structural category of each shelter living unit. |
+| 44 | `evacuation_records` | `unit_allocations` | `evacuation_id` → `evacuation_id` | `1 : N` | `CASCADE` / `CASCADE` | Assigns an admitted household to one (or split) interior accommodation unit(s). |
+| 45 | `accommodation_units` | `unit_allocations` | `unit_id` → `unit_id` | `1 : N` | `CASCADE` / `CASCADE` | Tracks all admitted households occupying a given room/tent to enforce `max_capacity`. |
+| 46 | `users` | `unit_allocations` | `assigned_by` → `user_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Audits which staff member assigned the household to the room. |
+| 47 | `evacuation_centers` | `center_issue_reports` | `evacuation_center_id` → `evacuation_center_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Associates field incident tickets with the affected evacuation center. |
+| 48 | `users` | `center_issue_reports` | `reported_by` → `user_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Identifies the staff member who reported the center incident. |
+| 49 | `users` | `center_issue_reports` | `handled_by` → `user_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Identifies the Admin/responder handling incident resolution. |
+| 50 | `center_issue_categories` | `center_issue_reports` | `category_id` → `category_id` | `1 : N` | `RESTRICT` / `CASCADE` | Categorizes every center issue into a structured incident domain. |
+| 51 | `center_issue_report_statuses` | `center_issue_reports` | `status_id` → `status_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Tracks the triage workflow state of the issue report. |
+| 52 | `evacuation_centers` | `resource_requests` | `evacuation_center_id` → `evacuation_center_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Links supply/manpower requisitions to the requesting evacuation center. |
+| 53 | `users` | `resource_requests` | `requested_by` → `user_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Identifies the shelter operator who submitted the requisition. |
+| 54 | `users` | `resource_requests` | `handled_by` → `user_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Identifies the logistics/admin officer processing and validating the requisition. |
+| 55 | `resource_request_types` | `resource_requests` | `resource_type_id` → `type_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Normalizes requisitions against the standardized relief supply catalog. |
+| 56 | `resource_request_status` | `resource_requests` | `status_id` → `status_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Tracks requisition fulfillment progress across EvaTrack and ResQperation. |
+| 57 | `users` | `notifications` | `sent_by` → `user_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Audits which Evacuation Admin initiated each public alert broadcast. |
+| 58 | `disaster_events` | `notifications` | `evacuation_event_id` → `event_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Associates emergency bulletins with their corresponding disaster event. |
+| 59 | `evacuation_centers` | `notifications` | `evacuation_center_id` → `evacuation_center_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Scopes center-specific advisories to a designated evacuation facility. |
+| 60 | `recurrence_types` | `notifications` | `recurrence_type_id` → `type_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Defines automated repeat intervals for recurring emergency broadcasts. |
+| 61 | `notifications` | `notification_recipients` | `notification_id` → `notif_id` | `M : N` *(bridge)* | `CASCADE` / `CASCADE` | Maps each broadcast campaign to every targeted resident household. |
+| 62 | `households` | `notification_recipients` | `household_id` → `household_id` | `M : N` *(bridge)* | `CASCADE` / `CASCADE` | Tracks every emergency alert received and acknowledged by a household (`acknowledged_at` SSOT). |
+| 63 | `notifications` | `notification_logs` | `notification_id` → `notif_id` | `1 : N` | `CASCADE` / `CASCADE` | Records every per-channel gateway transmission attempt for a broadcast. |
+| 64 | `households` | `notification_logs` | `household_id` → `household_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Preserves SMS/Push dispatch audit logs per recipient household. |
+| 65 | `notification_channels` | `notification_logs` | `channel_id` → `channel_id` | `1 : N` | `RESTRICT` / `CASCADE` | Classifies each dispatch log entry as `sms` or `push`. |
+| 66 | `notification_statuses` | `notification_logs` | `status_id` → `status_id` | `1 : N` | `RESTRICT` / `CASCADE` | Records exact transmission status (`sent`, `delivered`, `failed`) for KPI reporting. |
+| 67 | `households` | `device_tokens` | `household_id` → `household_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Resolves all active mobile push endpoints registered to a household. |
+| 68 | `household_members` | `device_tokens` | `member_id` → `member_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Associates a registered mobile device with a specific individual resident. |
+| 69 | `users` | `device_tokens` | `user_id` → `user_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Associates a registered mobile device with an authenticated user account. |
+| 70 | `personal_access_tokens` | `device_tokens` | `selection_token_id` → `id` | `0..1 : N` | `SET NULL` / `RESTRICT` | Links the active device registration to its live Sanctum authentication token. |
+| 71 | `disaster_events` | `analytics` | `evacuation_event_id` → `event_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Stores time-series statistical snapshots scoped to a disaster event. |
+| 72 | `evacuation_centers` | `analytics` | `evacuation_center_id` → `evacuation_center_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Stores per-center demographic and population rollup snapshots. |
+| 73 | `barangays` | `analytics` | `barangay_id` → `barangay_id` | `0..1 : N` | `SET NULL` / `CASCADE` | Stores barangay-level geographic rollup snapshots. |
+| 74 | `analytics_job_status` | `analytics_job_logs` | `status_id` → `status_id` | `1 : N` | `RESTRICT` / `CASCADE` | Tracks execution outcome of every scheduled analytics snapshot generation run. |
+| 75 | `center_issue_reports` | `center_issue_report_comments` | `report_id` → `report_id` | `1 : N` | `CASCADE` / `CASCADE` | Stores chronological staff discussion comments attached to a center issue report. |
+| 76 | `users` | `center_issue_report_comments` | `user_id` → `user_id` | `1 : N` | `CASCADE` / `CASCADE` | Attributes each issue comment to its authenticated staff author. |
+| 77 | `resource_requests` | `resource_request_comments` | `request_id` → `request_id` | `1 : N` | `CASCADE` / `CASCADE` | Stores chronological logistics coordination comments attached to a resource request. |
+| 78 | `users` | `resource_request_comments` | `user_id` → `user_id` | `1 : N` | `CASCADE` / `CASCADE` | Attributes each resource request comment to its authenticated staff author. |
 
 ---
 

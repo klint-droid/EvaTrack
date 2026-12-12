@@ -30,7 +30,6 @@ class CenterIssueReportController extends BaseApiController
     )]
     #[OA\Parameter(name: 'center_id', in: 'query', description: 'Filter by evacuation center ID', required: false, schema: new OA\Schema(type: 'integer'))]
     #[OA\Parameter(name: 'category', in: 'query', description: 'Filter by category key', required: false, schema: new OA\Schema(type: 'string'))]
-    #[OA\Parameter(name: 'severity', in: 'query', description: 'Filter by severity key', required: false, schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'status', in: 'query', description: 'Filter by status key', required: false, schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'q', in: 'query', description: 'Search query', required: false, schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'limit', in: 'query', description: 'Limit number of results', required: false, schema: new OA\Schema(type: 'integer'))]
@@ -63,13 +62,12 @@ class CenterIssueReportController extends BaseApiController
     #[OA\RequestBody(
         required: true,
         content: new OA\JsonContent(
-            required: ['category', 'title', 'severity'],
+            required: ['category', 'title'],
             properties: [
                 new OA\Property(property: 'evacuation_center_id', type: 'integer', nullable: true),
                 new OA\Property(property: 'category', type: 'string'),
                 new OA\Property(property: 'title', type: 'string'),
                 new OA\Property(property: 'description', type: 'string', nullable: true),
-                new OA\Property(property: 'severity', type: 'string'),
             ]
         )
     )]
@@ -141,7 +139,6 @@ class CenterIssueReportController extends BaseApiController
                 new OA\Property(property: 'category', type: 'string'),
                 new OA\Property(property: 'title', type: 'string'),
                 new OA\Property(property: 'description', type: 'string', nullable: true),
-                new OA\Property(property: 'severity', type: 'string'),
             ]
         )
     )]
@@ -247,11 +244,9 @@ class CenterIssueReportController extends BaseApiController
 
         $data['status'] = $report->status->status_key ?? null;
         $data['category'] = $report->category->category_key ?? null;
-        $data['severity'] = $report->severityLevel->severity_key ?? null;
 
         $data['status_label'] = $report->status->status_label ?? null;
         $data['category_label'] = $report->category->category_label ?? null;
-        $data['severity_label'] = $report->severityLevel->severity_label ?? null;
 
         $data['reported_by_user'] = $report->reporter ?? null;
         $data['handled_by_user'] = $report->handler ?? null;

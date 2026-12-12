@@ -17,7 +17,6 @@ class ResourceRequestType extends Model
         'type_key',
         'type_label',
         'category',
-        'resource_type',
     ];
 
     public function requests()

@@ -25,7 +25,7 @@ class UpdateAccommodationUnitRequest extends FormRequest
         return [
             'name' => 'sometimes|string|max:100',
             'type_id' => 'sometimes|exists:accommodation_types,type_id',
-            'max_capacity' => 'sometimes|integer|min:1',
+            'max_capacity' => 'sometimes|required|integer|min:1|max:100000',
         ];
     }
 }

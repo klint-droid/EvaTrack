@@ -25,7 +25,16 @@ class StoreUserRequest extends FormRequest
             'email'          => 'nullable|email|max:255|unique:users,email',
             'password'       => 'required|string|min:8',
             'role'           => 'nullable|in:evac_personnel,evac_admin,super_admin',
-            'contact_number' => 'nullable|string|unique:users,contact_number',
+            'contact_number' => ['nullable', 'string', 'max:25', 'regex:/^[+]?[0-9\s\-()]{10,20}$/', 'unique:users,contact_number'],
         ];
+    }
+
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($v) {
+            if (!trim((string) $this->input('email', '')) && !trim((string) $this->input('contact_number', ''))) {
+                $v->errors()->add('contact_number', 'Provide at least a contact number or an email address.');
+            }
+        });
     }
 }

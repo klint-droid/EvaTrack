@@ -23,7 +23,7 @@ class EvacuationCenter extends Model
     public $incrementing = false;
     protected $keyType = 'string';
 
-    public $timestamps = false;
+    public $timestamps = true;
 
     protected $fillable = [
         'name',
@@ -32,10 +32,18 @@ class EvacuationCenter extends Model
         'longitude',
         'capacity',
         'status',
-        'current_event_id',
         'created_at',
         'updated_at',
         'deleted_at',
+    ];
+
+    protected $appends = [
+        'current_event_id',
+        'current_event',
+    ];
+
+    protected $hidden = [
+        'activeEvents',
     ];
 
     protected $casts = [
@@ -61,9 +69,60 @@ class EvacuationCenter extends Model
         });
     }
 
-    public function currentEvent()
+    public function events()
     {
-        return $this->belongsTo(DisasterEvent::class, 'current_event_id', 'event_id');
+        return $this->belongsToMany(
+            DisasterEvent::class,
+            'event_center_history',
+            'evacuation_center_id',
+            'event_id'
+        )->withTimestamps();
+    }
+
+    public function activeEvents()
+    {
+        return $this->events()
+            ->whereNull('disaster_events.ended_at')
+            ->whereNull('disaster_events.deleted_at')
+            ->orderByDesc('disaster_events.started_at');
+    }
+
+    public function getCurrentEventAttribute(): ?DisasterEvent
+    {
+        if ($this->relationLoaded('activeEvents')) {
+            return $this->getRelation('activeEvents')->first();
+        }
+
+        $active = $this->activeEvents()->first();
+        $this->setRelation('activeEvents', collect($active ? [$active] : []));
+
+        return $active;
+    }
+
+    public function getCurrentEventIdAttribute(): ?string
+    {
+        if (array_key_exists('current_event_id', $this->attributes)) {
+            return $this->attributes['current_event_id'];
+        }
+
+        return $this->current_event?->event_id;
+    }
+
+    public function getCurrentOccupancyAttribute(): int
+    {
+        if (array_key_exists('current_occupancy', $this->attributes) && $this->attributes['current_occupancy'] !== null) {
+            return (int) $this->attributes['current_occupancy'];
+        }
+
+        return (int) EvacuationRecord::where('center_id', $this->evacuation_center_id)
+            ->where('household_status_id', \App\Domains\Households\Models\HouseholdStatus::EVACUATED)
+            ->where(function ($q) {
+                $q->whereNull('event_id')
+                  ->orWhereHas('event', function ($eq) {
+                      $eq->whereNull('ended_at');
+                  });
+            })
+            ->sum('evacuated_count');
     }
 
     public function accommodationUnits()
@@ -106,7 +165,14 @@ class EvacuationCenter extends Model
 
     public function assignedPersonnel()
     {
-        return $this->hasMany(\App\Domains\Authentication\Models\User::class, 'assigned_center_id', 'evacuation_center_id');
+        return $this->belongsToMany(
+            \App\Domains\Authentication\Models\User::class,
+            'center_personnel_assignments',
+            'evacuation_center_id',
+            'user_id'
+        )
+            ->wherePivot('status', 'active')
+            ->wherePivotNull('relieved_at');
     }
 
     public function getRouteKeyName(){

@@ -188,7 +188,6 @@ class NotificationController extends Controller
             ->whereNull('acknowledged_at')
             ->update([
                 'acknowledged_at' => now(),
-                'read_at'         => now(),
             ]);
 
         if ($updated === 0) {
