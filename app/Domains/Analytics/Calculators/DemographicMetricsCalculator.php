@@ -16,9 +16,9 @@ class DemographicMetricsCalculator
 {
     public function getDemographics(mixed $eventId, ?string $centerId = null, ?string $startDate = null, ?string $endDate = null): array
     {
-        $evacuationQuery = EvacuationRecord::query()
-            ->where('household_status_id', HouseholdStatus::EVACUATED);
+        $evacuationQuery = EvacuationRecord::query();
 
+        AnalyticsQueryScope::applyAnalyticsStatusFilter($evacuationQuery, $eventId);
         AnalyticsQueryScope::applyEvacuationScope($evacuationQuery, $eventId, $centerId, $startDate, $endDate);
 
         $evacuationRecords = $evacuationQuery->get();

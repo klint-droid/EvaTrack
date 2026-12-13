@@ -40,15 +40,22 @@ class OperationsMetricsCalculator
             ];
         })->values();
 
+        $resolvedTypeExpr = "CASE WHEN rrt.type_key = 'other' AND resource_requests.item_name IS NOT NULL AND resource_requests.item_name <> '' THEN resource_requests.item_name ELSE COALESCE(rrt.type_label, resource_requests.item_name, 'Other') END";
+
         $typeCounts = $query->clone()
-            ->select('resource_type', DB::raw('COUNT(*) as count'), DB::raw('SUM(quantity) as total_qty'))
-            ->groupBy('resource_type')
+            ->leftJoin('resource_request_types as rrt', 'rrt.type_id', '=', 'resource_requests.resource_type_id')
+            ->select(
+                DB::raw("{$resolvedTypeExpr} as resolved_resource_type"),
+                DB::raw('COUNT(*) as count'),
+                DB::raw('SUM(resource_requests.quantity) as total_qty')
+            )
+            ->groupBy(DB::raw($resolvedTypeExpr))
             ->orderByDesc('count')
             ->limit(5)
             ->get()
             ->map(function ($row) {
                 return [
-                    'type'           => $row->resource_type,
+                    'type'           => $row->resolved_resource_type,
                     'count'          => (int) $row->count,
                     'total_quantity' => (int) $row->total_qty,
                 ];

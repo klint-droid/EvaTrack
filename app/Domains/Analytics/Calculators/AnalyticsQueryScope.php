@@ -4,6 +4,7 @@ namespace App\Domains\Analytics\Calculators;
 
 use App\Domains\EvacuationEvents\Models\DisasterEvent;
 use App\Domains\Evacuations\Models\EvacuationRecord;
+use App\Domains\Households\Models\HouseholdStatus;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -19,10 +20,7 @@ final class AnalyticsQueryScope
         ?string $endDate = null
     ): Builder {
         if ($eventId !== 'all') {
-            $query->where(function ($q) use ($eventId) {
-                $q->where('event_id', $eventId)
-                  ->orWhereNull('event_id');
-            });
+            $query->where('event_id', $eventId);
         }
 
         if ($centerId) {
@@ -60,6 +58,32 @@ final class AnalyticsQueryScope
         }
 
         return $query;
+    }
+
+    /**
+     * Scope evacuation status for analytics KPIs, demographics, and center utilization.
+     * - Ongoing active event: only currently EVACUATED admissions.
+     * - Ended historical event or 'all' events: include both EVACUATED and CHECKED_OUT
+     *   admissions (since closing an event transitions its records to CHECKED_OUT).
+     */
+    public static function applyAnalyticsStatusFilter(Builder $query, mixed $eventId): Builder
+    {
+        if ($eventId === 'all') {
+            return $query->whereIn('household_status_id', [
+                HouseholdStatus::EVACUATED,
+                HouseholdStatus::CHECKED_OUT,
+            ]);
+        }
+
+        $event = DisasterEvent::find($eventId);
+        if ($event && $event->ended_at !== null) {
+            return $query->whereIn('household_status_id', [
+                HouseholdStatus::EVACUATED,
+                HouseholdStatus::CHECKED_OUT,
+            ]);
+        }
+
+        return $query->where('household_status_id', HouseholdStatus::EVACUATED);
     }
 
     /**

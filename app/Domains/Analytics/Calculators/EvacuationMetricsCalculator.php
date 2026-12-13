@@ -18,9 +18,9 @@ class EvacuationMetricsCalculator
     {
         HouseholdStatus::ensureSeeded();
 
-        $query = EvacuationRecord::query()
-            ->where('household_status_id', HouseholdStatus::EVACUATED);
+        $query = EvacuationRecord::query();
 
+        AnalyticsQueryScope::applyAnalyticsStatusFilter($query, $eventId);
         AnalyticsQueryScope::applyEvacuationScope($query, $eventId, $centerId, $startDate, $endDate);
 
         $records = $query->get();
@@ -116,8 +116,9 @@ class EvacuationMetricsCalculator
             'center_id',
             DB::raw('COUNT(DISTINCT household_id) as household_count'),
             DB::raw('SUM(evacuated_count) as individual_count')
-        )->where('household_status_id', HouseholdStatus::EVACUATED);
+        );
 
+        AnalyticsQueryScope::applyAnalyticsStatusFilter($query, $eventId);
         AnalyticsQueryScope::applyEvacuationScope($query, $eventId, $centerId, $startDate, $endDate);
 
         $recordsByCenter = $query->groupBy('center_id')->get()->keyBy('center_id');
