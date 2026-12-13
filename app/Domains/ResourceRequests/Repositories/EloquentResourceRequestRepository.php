@@ -53,7 +53,7 @@ class EloquentResourceRequestRepository implements ResourceRequestRepositoryInte
             'requester',
             'handler',
             'status',
-            'type:type_id,type_key,type_label,category,resource_type',
+            'type:type_id,type_key,type_label,category',
         ];
     }
 

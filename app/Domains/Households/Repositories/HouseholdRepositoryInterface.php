@@ -13,6 +13,7 @@ interface HouseholdRepositoryInterface
 {
     public function findWithRelations(string $id): Household;
     public function getFilteredList(HouseholdFilterDTO $filters, ?string $assignedCenterId): LengthAwarePaginator;
+    public function getSummaryStats(HouseholdFilterDTO $filters, ?string $assignedCenterId): array;
     public function create(HouseholdDTO $dto): Household;
     public function update(string $id, HouseholdDTO $dto): Household;
     public function delete(string $id): void;

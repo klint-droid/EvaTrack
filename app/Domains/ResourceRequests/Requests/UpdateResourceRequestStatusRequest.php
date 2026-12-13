@@ -8,7 +8,7 @@ class UpdateResourceRequestStatusRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        if ($this->user()?->isEvacAdmin() || $this->user()?->isSuperAdmin()) {
+        if ($this->user()?->isEvacAdmin()) {
             return false;
         }
 

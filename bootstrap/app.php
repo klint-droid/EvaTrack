@@ -20,6 +20,10 @@ return Application::configure(basePath: dirname(__DIR__))
             'external.api.key' => \App\Http\Middleware\ValidateExternalApiKey::class,
         ]);
 
+        $middleware->validateCsrfTokens(except: [
+            'api/*',
+        ]);
+
         $middleware->append(HandleCors::class);
 
         $middleware->append(\App\Http\Middleware\AttachCookieTokenToHeader::class);

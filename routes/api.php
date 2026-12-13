@@ -75,6 +75,7 @@ Route::middleware(['auth:sanctum', 'role:super_admin'])->group(function () {
 // User listing, updating, archiving, restoring, and center assignment
 Route::middleware(['auth:sanctum', 'role:super_admin,evac_admin'])->group(function () {
     Route::get('/users', [UserController::class, 'index']);
+    Route::get('/users/assignment-logs', [UserController::class, 'assignmentLogs']);
     Route::put('/users/{id}', [UserController::class, 'updateUser']);
     Route::delete('/users/{id}', [UserController::class, 'deleteUser']);
     Route::post('/users/{id}/archive', [UserController::class, 'deleteUser']);
@@ -91,6 +92,8 @@ Route::middleware(['auth:sanctum', 'role:super_admin,evac_admin'])->group(functi
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/households', [HouseholdController::class, 'index']);
+    Route::get('/households/analytics-summary', [HouseholdController::class, 'analyticsSummary']);
+    Route::get('/households/event-logs', [HouseholdController::class, 'eventLogs']);
     Route::get('/households/search', [HouseholdController::class, 'search']);
     Route::post('/households/sync', [HouseholdController::class, 'sync']);
     Route::get('/households/{id}', [HouseholdController::class, 'show']);
@@ -123,7 +126,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::apiResource('evacuations', EvacuationController::class)
         ->only(['index', 'show']);
 
-    Route::middleware('role:evac_personnel')->group(function () {
+    Route::middleware('role:super_admin,evac_personnel')->group(function () {
         Route::post('evacuations/process-scan', [EvacuationController::class, 'scan']);
         Route::post('evacuations/verify-manual', [EvacuationController::class, 'verifyManual']);
         Route::post('evacuations/admit', [EvacuationController::class, 'admit']);
@@ -144,7 +147,7 @@ Route::prefix('evacuation-centers')
         Route::get('/{center}/personnel', [EvacuationCenterController::class, 'personnel']);
         Route::get('/{center}/export', [CenterExportController::class, 'exportCenterHouseholds']);
 
-        Route::middleware('role:evac_admin')->group(function () {
+        Route::middleware('role:super_admin,evac_admin')->group(function () {
             Route::post('/', [EvacuationCenterController::class, 'store']);
             Route::put('/{center}', [EvacuationCenterController::class, 'update']);
             Route::patch('/{center}/status', [EvacuationCenterController::class, 'toggleStatus']);
@@ -280,6 +283,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/analytics/event/{eventId}/center/{centerId}', [AnalyticsController::class, 'centerAnalytics']);
 
     // Analytics export routes
+    Route::get('/analytics/export/options', [AnalyticsExportController::class, 'options']);
+    Route::get('/analytics/export/situation-report', [AnalyticsExportController::class, 'situationReport']);
     Route::get('/analytics/export/dromic', [AnalyticsExportController::class, 'dromicMasterList']);
     Route::get('/analytics/export/demographics', [AnalyticsExportController::class, 'demographicSummary']);
     Route::get('/analytics/export/utilization', [AnalyticsExportController::class, 'centerUtilization']);
@@ -293,6 +298,8 @@ use App\Http\Controllers\API\External\ExternalReportController;
 
 Route::prefix('v1/external')->group(function () {
     Route::middleware(['external.api.key', 'throttle:30,1'])->group(function () {
+        // Dynamic options for partner report request modals (events, centers, sitios, findings sections)
+        Route::get('/reports/options', [ExternalReportController::class, 'options']);
         // Feature 1 (Raw JSON default) & Feature 2 (Official PDF via format=pdf -> signed download_url)
         Route::match(['get', 'post'], '/reports', [ExternalReportController::class, 'generate']);
         Route::match(['get', 'post'], '/reports/generate', [ExternalReportController::class, 'generate']);

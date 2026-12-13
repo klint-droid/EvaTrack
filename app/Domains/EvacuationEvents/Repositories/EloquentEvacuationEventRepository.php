@@ -16,9 +16,59 @@ class EloquentEvacuationEventRepository implements EvacuationEventRepositoryInte
 {
     public function getAllEvents(): Collection
     {
-        return DisasterEvent::with(['primaryType', 'severity', 'evacuationCenters', 'historicalCenters'])
+        $events = DisasterEvent::with(['primaryType', 'severity', 'evacuationCenters', 'historicalCenters'])
             ->latest('started_at')
             ->get();
+
+        if ($events->isEmpty()) {
+            return $events;
+        }
+
+        $eventIds = $events->pluck('event_id')->all();
+
+        $recordedRows = DB::connection('mysql_v2')
+            ->table('evacuation_records as er')
+            ->join('evacuation_centers as ec', 'ec.evacuation_center_id', '=', 'er.center_id')
+            ->whereIn('er.event_id', $eventIds)
+            ->select([
+                'er.event_id',
+                'ec.evacuation_center_id',
+                'ec.name',
+                'ec.osm_address',
+                'ec.capacity',
+                'ec.status',
+                DB::raw('COUNT(er.evacuation_id) AS records_count'),
+                DB::raw('COUNT(DISTINCT er.household_id) AS households_count'),
+                DB::raw('COALESCE(SUM(er.evacuated_count), 0) AS evacuees_count'),
+                DB::raw('MAX(COALESCE(er.verified_at, er.updated_at, er.created_at)) AS last_activity_at'),
+            ])
+            ->groupBy('er.event_id', 'ec.evacuation_center_id', 'ec.name', 'ec.osm_address', 'ec.capacity', 'ec.status')
+            ->orderByDesc('evacuees_count')
+            ->get()
+            ->groupBy('event_id');
+
+        foreach ($events as $event) {
+            $rows = $recordedRows->get($event->event_id, collect())
+                ->map(function ($row) {
+                    return [
+                        'evacuation_center_id' => $row->evacuation_center_id,
+                        'name'                 => $row->name,
+                        'osm_address'          => $row->osm_address,
+                        'capacity'             => (int) ($row->capacity ?? 0),
+                        'status'               => $row->status ?? 'active',
+                        'records_count'        => (int) $row->records_count,
+                        'households_count'     => (int) $row->households_count,
+                        'evacuees_count'       => (int) $row->evacuees_count,
+                        'last_activity_at'     => $row->last_activity_at,
+                    ];
+                })
+                ->values()
+                ->all();
+
+            $event->setAttribute('recorded_centers', $rows);
+        }
+
+        return $events;
     }
 
     public function getHistoricalEvents(EventFilterDTO $filter): LengthAwarePaginator

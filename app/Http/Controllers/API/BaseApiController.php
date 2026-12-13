@@ -23,6 +23,10 @@ class BaseApiController extends Controller
     {
         $user = Auth::user();
 
+        if ($user?->isSuperAdmin()) {
+            return;
+        }
+
         $roleChecks = [
             'super_admin'    => fn () => $user->isSuperAdmin(),
             'evac_admin'     => fn () => $user->isEvacAdmin(),

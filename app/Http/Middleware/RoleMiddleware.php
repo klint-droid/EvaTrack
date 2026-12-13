@@ -29,6 +29,11 @@ class RoleMiddleware
         // get role key safely
         $userRole = $user->role?->role_key;
 
+        // Super Admin has unrestricted access to all protected routes
+        if ($userRole === 'super_admin') {
+            return $next($request);
+        }
+
         // Role not allowed
         if (!in_array($userRole, $roles)) {
             return response()->json([

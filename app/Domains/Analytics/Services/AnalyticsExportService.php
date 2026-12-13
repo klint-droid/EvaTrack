@@ -2,6 +2,7 @@
 
 namespace App\Domains\Analytics\Services;
 
+use App\Domains\AccommodationUnits\Models\AccommodationUnit;
 use App\Domains\Analytics\Calculators\DemographicMetricsCalculator;
 use App\Domains\Analytics\Calculators\EvacuationMetricsCalculator;
 use App\Domains\Analytics\DTOs\ExportReportPayload;
@@ -12,7 +13,9 @@ use App\Domains\EvacuationEvents\Models\DisasterEvent;
 use App\Domains\Evacuations\Models\EvacuatedMember;
 use App\Domains\Evacuations\Models\EvacuationRecord;
 use App\Domains\Households\Models\HouseholdStatus;
+use App\Domains\Notifications\Models\Notification;
 use App\Domains\ReferenceData\Models\Gender;
+use App\Domains\ReferenceData\Models\Sitio;
 use App\Domains\ResourceRequests\Models\ResourceRequest;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -23,16 +26,147 @@ use Illuminate\Support\Facades\Auth;
  */
 class AnalyticsExportService
 {
+    public const REPORT_SECTIONS = [
+        [
+            'key'     => 'overview',
+            'numeral' => 'I',
+            'label'   => 'Evacuation Operations Overview',
+            'desc'    => 'Event metadata, headline counts & admission method breakdown',
+        ],
+        [
+            'key'     => 'centers',
+            'numeral' => 'II',
+            'label'   => 'Status of Evacuation Centers & Units',
+            'desc'    => 'Center capacity, occupancy, vacancy & room/unit allocations',
+        ],
+        [
+            'key'     => 'demographics',
+            'numeral' => 'III',
+            'label'   => 'Evacuee Demographics & Vulnerable Groups',
+            'desc'    => 'Sex, age brackets, vulnerable sector counts & individual care list',
+        ],
+        [
+            'key'     => 'dromic',
+            'numeral' => 'IV',
+            'label'   => 'DROMIC Evacuated Households Master List',
+            'desc'    => 'Household evacuation roster by sitio, purok, center & status',
+        ],
+        [
+            'key'     => 'resources',
+            'numeral' => 'V',
+            'label'   => 'Center Resource Requests Status',
+            'desc'    => 'Status summary and itemized center supply/personnel requests',
+        ],
+        [
+            'key'     => 'issues',
+            'numeral' => 'VI',
+            'label'   => 'Center Issue Reports',
+            'desc'    => 'Facility, health, safety & incident reports logged by centers',
+        ],
+        [
+            'key'     => 'broadcasts',
+            'numeral' => 'VII',
+            'label'   => 'Emergency Alert Broadcasts',
+            'desc'    => 'Emergency SMS & mobile push advisory campaigns and delivery logs',
+        ],
+    ];
+
     public function __construct(
         protected EvacuationMetricsCalculator $evacuationMetrics,
         protected DemographicMetricsCalculator $demographicMetrics,
     ) {}
 
     /**
-     * Build the consolidated External General Report (JSON & PDF 1:1) without time-series
-     * evacuation trends or broadcast logs: includes Executive KPIs, Demographics, Center
-     * Performance, Household Evacuation Operation Records, Resource Request Records, and
-     * Center Issue Records.
+     * Resolve requested report section keys from query/body (`sections` array or comma-separated).
+     *
+     * @return array<int, string>
+     */
+    public function resolveRequestedSections(Request $request): array
+    {
+        $validKeys = array_column(self::REPORT_SECTIONS, 'key');
+        $raw       = $request->input('sections');
+
+        if (is_string($raw)) {
+            $raw = array_filter(array_map('trim', explode(',', $raw)));
+        }
+
+        if (!is_array($raw) || empty($raw)) {
+            return $validKeys;
+        }
+
+        $normalized = [];
+        foreach ($raw as $item) {
+            $k = strtolower((string) $item);
+            if ($k === 'issues_broadcasts') {
+                $normalized[] = 'issues';
+                $normalized[] = 'broadcasts';
+            } else {
+                $normalized[] = $k;
+            }
+        }
+
+        $filtered = array_values(array_unique(array_intersect($validKeys, $normalized)));
+
+        return !empty($filtered) ? $filtered : $validKeys;
+    }
+
+    /**
+     * Dynamic options payload for the BDRRMC Evacuation Report request modal
+     * (used by both EvaTrack internal UI and SafeTrack external integration).
+     */
+    public function getReportOptions(): array
+    {
+        $events = DisasterEvent::with(['primaryType', 'severity'])
+            ->orderByRaw('ended_at IS NULL DESC')
+            ->orderByDesc('started_at')
+            ->get()
+            ->map(fn ($e) => [
+                'event_id'       => $e->event_id,
+                'name'           => $e->name,
+                'type'           => $e->primaryType?->type_name ?? 'Disaster Event',
+                'severity'       => $e->severity?->severity_label ?? null,
+                'is_active'      => $e->ended_at === null,
+                'started_at'     => $e->started_at?->toIso8601String(),
+                'ended_at'       => $e->ended_at?->toIso8601String(),
+            ])
+            ->values()
+            ->all();
+
+        $centers = EvacuationCenter::orderBy('name')
+            ->get()
+            ->map(fn ($c) => [
+                'evacuation_center_id' => $c->evacuation_center_id,
+                'name'                 => $c->name,
+                'status'               => $c->status ?? 'active',
+                'capacity'             => (int) ($c->capacity ?? 0),
+            ])
+            ->values()
+            ->all();
+
+        $sitios = Sitio::orderBy('sitio_name')
+            ->get()
+            ->map(fn ($s) => [
+                'sitio_id'   => $s->sitio_id,
+                'sitio_name' => $s->sitio_name,
+            ])
+            ->values()
+            ->all();
+
+        return [
+            'events'   => $events,
+            'centers'  => $centers,
+            'sitios'   => $sitios,
+            'sections' => self::REPORT_SECTIONS,
+            'formats'  => [
+                ['value' => 'pdf', 'label' => 'PDF Document (.pdf)'],
+                ['value' => 'csv', 'label' => 'CSV Spreadsheet (.csv)'],
+                ['value' => 'json', 'label' => 'JSON Data (.json)'],
+            ],
+        ];
+    }
+
+    /**
+     * Build the consolidated BDRRMC Evacuation Operations Report (JSON, PDF & CSV).
      */
     public function buildExternalGeneralReport(
         Request $request,
@@ -42,27 +176,217 @@ class AnalyticsExportService
         ?string $endDate = null
     ): array {
         [$normStart, $normEnd] = AnalyticsDateRange::normalize($startDate, $endDate);
+        $selectedSections      = $this->resolveRequestedSections($request);
+        $partnerReference      = trim((string) $request->input('partner_reference', ''));
+
+        $selectedEvent = ($eventId && $eventId !== 'all')
+            ? DisasterEvent::with(['primaryType', 'severity'])->find($eventId)
+            : null;
+
+        $eventDetails = $selectedEvent ? [
+            'event_id'   => $selectedEvent->event_id,
+            'name'       => $selectedEvent->name,
+            'type'       => $selectedEvent->primaryType?->type_name ?? 'Not recorded',
+            'severity'   => $selectedEvent->severity?->severity_label ?? 'Not recorded',
+            'status'     => $selectedEvent->ended_at ? 'Closed / Ended' : 'Active / Ongoing',
+            'started_at' => $selectedEvent->started_at?->format('Y-m-d H:i') ?? 'Not recorded',
+            'ended_at'   => $selectedEvent->ended_at?->format('Y-m-d H:i') ?? 'Ongoing',
+        ] : [
+            'event_id'   => 'all',
+            'name'       => 'All Disaster Events',
+            'type'       => 'All Types',
+            'severity'   => 'All Levels',
+            'status'     => 'Consolidated',
+            'started_at' => $normStart ? Carbon::parse($normStart)->format('Y-m-d H:i') : 'All dates',
+            'ended_at'   => $normEnd ? Carbon::parse($normEnd)->format('Y-m-d H:i') : 'Present',
+        ];
 
         $summary           = $this->evacuationMetrics->getSummaryKPIs($eventId, $centerId, $normStart, $normEnd);
         $demographics      = $this->demographicMetrics->getDemographics($eventId, $centerId, $normStart, $normEnd);
         $centerPerformance = $this->evacuationMetrics->getCenterPerformance($eventId, $centerId, $normStart, $normEnd)->values()->all();
 
-        $evacuationOperations = $this->getEvacuationOperationRecords($request);
-        $resourceRequests     = $this->getResourceRequestRecords($request);
-        $centerIssues         = $this->getCenterIssueRecords($request);
+        $evacuationOperations  = $this->getEvacuationOperationRecords($request);
+        $accommodationUnits    = $this->getAccommodationUnitRecords($request);
+        $vulnerableIndividuals = $this->getVulnerableIndividualRecords($request);
+        $resourceRequests      = $this->getResourceRequestRecords($request);
+        $centerIssues          = $this->getCenterIssueRecords($request);
+        $broadcasts            = $this->getBroadcastRecords($request);
+
+        // Admission method breakdown from evacuation operations
+        $methodCounts = [];
+        foreach ($evacuationOperations as $op) {
+            $methodKey = strtolower((string) ($op['method'] ?? 'manual'));
+            $label     = match ($methodKey) {
+                'qr', 'qr_scan' => 'QR Code Scan',
+                'walk_in', 'walk-in', 'walkin' => 'On-Site Walk-In',
+                default => 'Manual Verification',
+            };
+            if (!isset($methodCounts[$label])) {
+                $methodCounts[$label] = ['method' => $label, 'households' => 0, 'individuals' => 0];
+            }
+            $methodCounts[$label]['households']++;
+            $methodCounts[$label]['individuals'] += (int) ($op['evacuated_count'] ?? 0);
+        }
+
+        $checkedOutCount = count(array_filter(
+            $evacuationOperations,
+            fn ($op) => in_array(strtolower((string) ($op['status'] ?? '')), ['returned', 'checked out'], true)
+        ));
 
         $summary['total_evacuation_operations'] = count($evacuationOperations);
+        $summary['checked_out_households']      = $checkedOutCount;
         $summary['total_resource_requests']     = count($resourceRequests);
         $summary['total_center_issues']         = count($centerIssues);
+        $summary['total_broadcasts']            = count($broadcasts);
 
         return [
-            'summary'               => $summary,
-            'demographics'          => $demographics,
-            'center_performance'    => $centerPerformance,
-            'evacuation_operations' => $evacuationOperations,
-            'resource_requests'     => $resourceRequests,
-            'center_issues'         => $centerIssues,
+            'selected_sections'      => $selectedSections,
+            'partner_reference'      => $partnerReference !== '' ? $partnerReference : null,
+            'event_details'          => $eventDetails,
+            'summary'                => $summary,
+            'admission_methods'      => array_values($methodCounts),
+            'demographics'           => $demographics,
+            'vulnerable_individuals' => $vulnerableIndividuals,
+            'center_performance'     => $centerPerformance,
+            'accommodation_units'    => $accommodationUnits,
+            'evacuation_operations'  => $evacuationOperations,
+            'resource_requests'      => $resourceRequests,
+            'center_issues'          => $centerIssues,
+            'broadcasts'             => $broadcasts,
         ];
+    }
+
+    /**
+     * Build ExportReportPayload for the customizable BDRRMC Evacuation Operations Report (PDF or CSV).
+     */
+    public function buildSituationReportPayload(Request $request): ExportReportPayload
+    {
+        $eventId  = (string) $request->input('event_id', 'all');
+        $user     = Auth::user();
+        $centerId = null;
+        if ($user && $user->isEvacPersonnel() && $user->assigned_center_id) {
+            $centerId = (string) $user->assigned_center_id;
+        } elseif ($request->filled('center_id') && $request->center_id !== 'all') {
+            $centerId = (string) $request->center_id;
+        }
+
+        $selectedEvent = ($eventId !== 'all') ? DisasterEvent::find($eventId) : null;
+        [$startDate, $endDate] = AnalyticsDateRange::resolve(
+            $request->input('range'),
+            $request->input('start_date'),
+            $request->input('end_date'),
+            $selectedEvent
+        );
+
+        $reportData       = $this->buildExternalGeneralReport($request, $eventId, $centerId, $startDate, $endDate);
+        $selectedSections = $reportData['selected_sections'];
+        $meta             = $this->getFilterMeta($request);
+
+        // Flatten selected sections into a clean tabular CSV export
+        $headers = ['Section', 'Item / Reference', 'Category / Scope', 'Detail / Status', 'Metric / Count', 'Timestamp'];
+        $rows    = [];
+
+        if (in_array('overview', $selectedSections, true)) {
+            $s = $reportData['summary'];
+            $rows[] = ['I. Evacuation Operations Overview', $reportData['event_details']['name'], $reportData['event_details']['type'], $reportData['event_details']['status'], $reportData['event_details']['severity'], $reportData['event_details']['started_at']];
+            $rows[] = ['I. Evacuation Operations Overview', 'Evacuated Households', 'Summary', 'Active & Recorded', (int) ($s['total_households'] ?? 0), ''];
+            $rows[] = ['I. Evacuation Operations Overview', 'Evacuated Individuals', 'Summary', 'Physical Evacuees', (int) ($s['total_individuals'] ?? 0), ''];
+            $rows[] = ['I. Evacuation Operations Overview', 'Checked Out / Returned', 'Summary', 'Households', (int) ($s['checked_out_households'] ?? 0), ''];
+        }
+
+        if (in_array('centers', $selectedSections, true)) {
+            foreach ($reportData['center_performance'] as $c) {
+                $cap = (int) ($c['capacity'] ?? 0);
+                $occ = (int) ($c['current_occupancy'] ?? 0);
+                $vac = max(0, $cap - $occ);
+                $rows[] = [
+                    'II. Status of Evacuation Centers',
+                    $c['name'] ?? 'Unknown Center',
+                    $c['status'] ?? 'active',
+                    "Capacity: {$cap} | Occupancy: {$occ} | Vacancy: {$vac}",
+                    ($c['occupancy_pct'] ?? 0) . '%',
+                    '',
+                ];
+            }
+        }
+
+        if (in_array('demographics', $selectedSections, true)) {
+            foreach ($reportData['demographics']['gender'] ?? [] as $g) {
+                $rows[] = ['III. Evacuee Demographics', $g['gender'] ?? 'Unknown', 'Sex Breakdown', '', (int) ($g['count'] ?? 0), ''];
+            }
+            foreach ($reportData['demographics']['age_groups'] ?? [] as $a) {
+                $rows[] = ['III. Evacuee Demographics', $a['label'] ?? 'Age Group', 'Age Distribution', '', (int) ($a['count'] ?? 0), ''];
+            }
+            foreach ($reportData['demographics']['vulnerable_groups'] ?? [] as $v) {
+                $rows[] = ['III. Vulnerable Groups', $v['label'] ?? 'Sector', 'Vulnerable Sector', '', (int) ($v['count'] ?? 0), ''];
+            }
+        }
+
+        if (in_array('dromic', $selectedSections, true)) {
+            foreach ($reportData['evacuation_operations'] as $op) {
+                $rows[] = [
+                    'IV. DROMIC Evacuated Households',
+                    ($op['household_id'] ?? '') . ' - ' . ($op['household_name'] ?? ''),
+                    trim(($op['sitio'] ?? '') . ($op['purok'] ? ' / ' . $op['purok'] : '')),
+                    ($op['evacuation_center'] ?? '') . ' (' . ($op['unit_room'] ?? 'Unassigned') . ') - ' . ($op['status'] ?? ''),
+                    (int) ($op['evacuated_count'] ?? 0),
+                    $op['date_admitted'] ?? '',
+                ];
+            }
+        }
+
+        if (in_array('resources', $selectedSections, true)) {
+            foreach ($reportData['resource_requests'] as $req) {
+                $rows[] = [
+                    'V. Center Resource Requests',
+                    $req['request_id'] ?? '',
+                    $req['evacuation_center'] ?? '',
+                    ($req['resource_type'] ?? '') . ' - ' . ($req['status'] ?? ''),
+                    trim(($req['quantity'] ?? 0) . ' ' . ($req['unit'] ?? '')),
+                    $req['date_requested'] ?? '',
+                ];
+            }
+        }
+
+        if (in_array('issues', $selectedSections, true)) {
+            foreach ($reportData['center_issues'] as $iss) {
+                $rows[] = [
+                    'VI. Center Issue Reports',
+                    $iss['report_id'] ?? '',
+                    $iss['evacuation_center'] ?? '',
+                    ($iss['category'] ?? '') . ': ' . ($iss['title'] ?? ''),
+                    $iss['status'] ?? '',
+                    $iss['date_reported'] ?? '',
+                ];
+            }
+        }
+
+        if (in_array('broadcasts', $selectedSections, true)) {
+            foreach ($reportData['broadcasts'] as $b) {
+                $rows[] = [
+                    'VII. Emergency Alert Broadcasts',
+                    $b['title'] ?? 'Broadcast',
+                    strtoupper((string) ($b['channel'] ?? 'SMS/PUSH')),
+                    $b['target_scope'] ?? 'All Recipients',
+                    ($b['delivered_count'] ?? 0) . '/' . ($b['recipients_count'] ?? 0) . ' delivered',
+                    $b['sent_at'] ?? '',
+                ];
+            }
+        }
+
+        return new ExportReportPayload(
+            headers: $headers,
+            rows: $rows,
+            filePrefix: 'BDRRMC_Evacuation_Report',
+            pdfView: 'exports.general',
+            pdfData: [
+                'title'             => 'BDRRMC Evacuation Operations Report',
+                'meta'              => $meta,
+                'analytics'         => $reportData,
+                'selectedSections'  => $selectedSections,
+                'partnerReference'  => $reportData['partner_reference'],
+            ],
+        );
     }
 
     /**
@@ -102,6 +426,8 @@ class AnalyticsExportService
                 'event'             => $record->event?->name ?? 'General',
                 'household_id'      => $record->household_id,
                 'household_name'    => $hh?->household_name ?? 'Unknown Household',
+                'sitio'             => $hh?->address?->sitio?->sitio_name ?? '',
+                'purok'             => $hh?->address?->purok?->purok_name ?? '',
                 'evacuation_center' => $record->center?->name ?? 'Unassigned',
                 'unit_room'         => $unit?->unit?->name ?? 'Unassigned',
                 'evacuated_count'   => (int) ($record->evacuated_count ?? 0),
@@ -119,22 +445,156 @@ class AnalyticsExportService
     }
 
     /**
+     * Return accommodation units and current occupancy for scoped centers.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getAccommodationUnitRecords(Request $request): array
+    {
+        $query = AccommodationUnit::with(['center', 'type', 'unitAllocations.evacuationRecord'])
+            ->orderBy('center_id')
+            ->orderBy('name');
+
+        $user = Auth::user();
+        if ($user && $user->isEvacPersonnel() && $user->assigned_center_id) {
+            $query->where('center_id', $user->assigned_center_id);
+        } elseif ($request->filled('center_id') && $request->center_id !== 'all') {
+            $query->where('center_id', $request->center_id);
+        }
+
+        return $query->get()->map(function ($unit) {
+            $activeAllocs = $unit->unitAllocations->filter(function ($alloc) {
+                $rec = $alloc->evacuationRecord;
+                return $rec && (int) $rec->household_status_id === HouseholdStatus::EVACUATED;
+            });
+            $occupied = (int) $activeAllocs->sum(fn ($a) => (int) ($a->evacuationRecord?->evacuated_count ?? 0));
+            $capacity = (int) ($unit->max_capacity ?? 0);
+
+            return [
+                'unit_id'           => $unit->unit_id,
+                'evacuation_center' => $unit->center?->name ?? 'Unassigned',
+                'unit_name'         => $unit->name ?? '',
+                'unit_type'         => $unit->type?->type_label ?? $unit->type?->type_name ?? 'Unit',
+                'capacity'          => $capacity,
+                'occupied'          => $occupied,
+                'vacancy'           => max(0, $capacity - $occupied),
+                'status'            => $unit->status ?? 'active',
+            ];
+        })->values()->all();
+    }
+
+    /**
+     * Return evacuated vulnerable individuals for Section III care table.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getVulnerableIndividualRecords(Request $request): array
+    {
+        $query = EvacuationRecord::with([
+            'household.members.gender',
+            'household.members.vulnerableGroupDetails',
+            'evacuatedMembers',
+            'unitAllocations.unit',
+            'center',
+        ])->where('household_status_id', HouseholdStatus::EVACUATED);
+
+        $this->applyFilters($request, $query);
+        $records = $query->get();
+
+        $list = [];
+        foreach ($records as $record) {
+            $hh           = $record->household;
+            $evacuatedIds = $record->evacuatedMembers->pluck('member_id')->toArray();
+            $unit         = $record->unitAllocations->first();
+
+            foreach ($hh?->members ?? [] as $m) {
+                if (!empty($evacuatedIds) && !in_array($m->member_id, $evacuatedIds)) {
+                    continue;
+                }
+                $vgLabels = $m->vulnerableGroupDetails->pluck('vulnerable_group_label')->filter()->values()->toArray();
+                $age      = $m->birth_date ? Carbon::parse($m->birth_date)->age : null;
+                if ($age !== null && $age >= 60 && !in_array('Senior Citizen', $vgLabels, true) && !in_array('Elderly', $vgLabels, true)) {
+                    $vgLabels[] = 'Senior Citizen';
+                }
+                if (empty($vgLabels)) {
+                    continue;
+                }
+
+                $list[] = [
+                    'household_id'      => $record->household_id,
+                    'member_name'       => trim(($m->first_name ?? '') . ' ' . ($m->middle_name ?? '') . ' ' . ($m->last_name ?? '')),
+                    'age'               => $age !== null ? (string) $age : '—',
+                    'gender'            => $this->getGenderLabel($m) ?: '—',
+                    'vulnerability'     => implode(', ', $vgLabels),
+                    'evacuation_center' => $record->center?->name ?? 'Unassigned',
+                    'unit_room'         => $unit?->unit?->name ?? 'Unassigned',
+                ];
+            }
+        }
+
+        return $list;
+    }
+
+    /**
+     * Return emergency alert broadcasts matching active filters for Section VI.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getBroadcastRecords(Request $request): array
+    {
+        $query = Notification::with(['center', 'event'])
+            ->withCount([
+                'recipients as recipients_count',
+                'logs as delivered_count' => fn ($q) => $q->whereIn('status', ['sent', 'delivered']),
+            ]);
+
+        if ($request->filled('event_id') && $request->event_id !== 'all') {
+            $query->where('evacuation_event_id', $request->event_id);
+        }
+
+        $user = Auth::user();
+        if ($user && $user->isEvacPersonnel() && $user->assigned_center_id) {
+            $query->where('evacuation_center_id', $user->assigned_center_id);
+        } elseif ($request->filled('center_id') && $request->center_id !== 'all') {
+            $query->where('evacuation_center_id', $request->center_id);
+        }
+
+        $this->applyDateWindow($request, $query, 'created_at', true);
+
+        return $query->latest('created_at')->limit(100)->get()->map(function ($n) {
+            return [
+                'notif_id'         => $n->notif_id,
+                'title'            => $n->title ?: 'Emergency Advisory',
+                'channel'          => strtoupper((string) ($n->channel ?: 'SMS / PUSH')),
+                'target_scope'     => $n->center?->name ?: ($n->target_filter ?: 'All Registered Households'),
+                'status'           => ucfirst((string) ($n->status ?: 'sent')),
+                'recipients_count' => (int) ($n->recipients_count ?? 0),
+                'delivered_count'  => (int) ($n->delivered_count ?? 0),
+                'sent_at'          => ($n->last_sent_at ?? $n->created_at)?->format('Y-m-d H:i') ?? '',
+            ];
+        })->values()->all();
+    }
+
+    /**
      * Return individual resource request records matching the active filters.
      *
      * @return array<int, array<string, mixed>>
      */
     public function getResourceRequestRecords(Request $request): array
     {
-        $query = ResourceRequest::with(['center', 'requester', 'handler', 'status']);
+        $query = ResourceRequest::with(['center', 'requester', 'handler', 'status', 'type']);
         $this->applyCenterScopedFilter($request, $query);
         $this->applyDateWindow($request, $query, 'created_at', true);
 
         return $query->latest()->get()->map(function ($item) {
+            $itemLabel = trim((string) ($item->item_name ?: ($item->type?->type_label ?? $item->resource_type ?? '')));
             return [
                 'request_id'        => $item->request_id,
                 'evacuation_center' => $item->center?->name ?? '',
-                'resource_type'     => $item->resource_type ?? '',
+                'resource_type'     => $itemLabel !== '' ? $itemLabel : 'General Supply',
+                'category'          => $item->type?->category ?? '',
                 'quantity'          => (int) ($item->quantity ?? 0),
+                'unit'              => $item->unit ?? $item->type?->unit ?? 'units',
                 'description'       => $item->description ?? '',
                 'status'            => $item->status?->status_label ?? 'Pending',
                 'requested_by'      => $item->requester?->name ?? '',
@@ -205,7 +665,7 @@ class AnalyticsExportService
 
         if (!$eventName) {
             $activeEvent = DisasterEvent::whereNull('ended_at')->latest('started_at')->first();
-            $eventName   = $activeEvent?->name ?? 'Typhoon Klint';
+            $eventName   = $activeEvent?->name ?? 'All Disaster Events';
         }
 
         $centerName = 'All Centers';
@@ -227,13 +687,14 @@ class AnalyticsExportService
         }
 
         return [
-            'event'        => $eventName,
-            'center'       => $centerName,
-            'range'        => $rangeLabel,
-            'start_date'   => $windowStart ?? 'N/A',
-            'end_date'     => $windowEnd ?? 'N/A',
-            'generated_at' => now()->toIso8601String(),
-            'generated_by' => Auth::user()?->name ?? 'External System API',
+            'event'             => $eventName,
+            'center'            => $centerName,
+            'range'             => $rangeLabel,
+            'start_date'        => $windowStart ?? 'N/A',
+            'end_date'          => $windowEnd ?? 'N/A',
+            'partner_reference' => trim((string) $request->input('partner_reference', '')) ?: null,
+            'generated_at'      => now()->toIso8601String(),
+            'generated_by'      => Auth::user()?->name ?? 'External System API',
         ];
     }
 
@@ -763,6 +1224,11 @@ class AnalyticsExportService
             $query->where($centerField, $user->assigned_center_id);
         } elseif ($request->filled('center_id') && $request->center_id !== 'all') {
             $query->where($centerField, $request->center_id);
+        }
+
+        if ($request->filled('sitio_id') && $request->sitio_id !== 'all') {
+            $sitioId = $request->sitio_id;
+            $query->whereHas('household.address', fn ($q) => $q->where('sitio_id', $sitioId));
         }
 
         return $this->applyDateWindow($request, $query, $dateField);

@@ -9,21 +9,62 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * Renders structured ExportReportPayload instances as inline JSON or DomPDF documents.
+ * Renders structured ExportReportPayload instances as CSV downloads, DomPDF documents, or JSON.
  */
 class ExportResponseRenderer
 {
     public function respond(Request $request, ExportReportPayload $payload): Response
     {
-        $format = strtolower((string) $request->input('format', 'json'));
+        $format = strtolower((string) $request->input('format', 'csv'));
 
         if ($format === 'pdf') {
             return $this->toPdfDownload($payload);
         }
 
-        return $this->toJsonResponse($payload);
+        if ($format === 'json') {
+            return $this->toJsonResponse($payload);
+        }
+
+        return $this->toCsvDownload($payload);
+    }
+
+    public function toCsvDownload(ExportReportPayload $payload): StreamedResponse
+    {
+        $fileName = $payload->filePrefix . '_' . now()->format('Y-m-d') . '.csv';
+
+        return response()->streamDownload(function () use ($payload) {
+            $handle = fopen('php://output', 'w');
+            // UTF-8 BOM for clean Excel compatibility
+            fwrite($handle, "\xEF\xBB\xBF");
+
+            if (!empty($payload->headers)) {
+                fputcsv($handle, $payload->headers);
+            }
+
+            foreach ($payload->rows as $row) {
+                fputcsv($handle, array_map(
+                    fn ($val) => is_bool($val) ? ($val ? 'Yes' : 'No') : ($val ?? ''),
+                    $row
+                ));
+            }
+
+            if (!empty($payload->totalsRows)) {
+                fputcsv($handle, []);
+                foreach ($payload->totalsRows as $totalRow) {
+                    fputcsv($handle, array_map(
+                        fn ($val) => is_bool($val) ? ($val ? 'Yes' : 'No') : ($val ?? ''),
+                        $totalRow
+                    ));
+                }
+            }
+
+            fclose($handle);
+        }, $fileName, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
     }
 
     public function toPdfDownload(ExportReportPayload $payload): Response

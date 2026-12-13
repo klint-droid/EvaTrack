@@ -217,7 +217,7 @@ class User extends Authenticatable
 
     public function canVerifyHouseholds(): bool
     {
-        return $this->isEvacPersonnel();
+        return $this->isSuperAdmin() || $this->isEvacPersonnel();
     }
 
     public function getAuthIdentifierName()

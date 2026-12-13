@@ -47,18 +47,12 @@ class EloquentHouseholdRepository implements HouseholdRepositoryInterface
             ->firstOrFail();
     }
 
-    public function getFilteredList(HouseholdFilterDTO $filters, ?string $assignedCenterId): LengthAwarePaginator
-    {
-        $query = Household::withCount('members')->with([
-            'address.barangay',
-            'address.sitio',
-            'address.purok',
-            'currentEvacuation.center',
-            'currentEvacuation.event',
-            'currentEvacuation.unitAllocation.unit',
-            'latestEvacuation.center',
-            'latestEvacuation.event',
-        ]);
+    private function buildFilteredQuery(
+        HouseholdFilterDTO $filters,
+        ?string $assignedCenterId,
+        bool $applyRegistrationType = true
+    ) {
+        $query = Household::query();
 
         $targetCenterId = $filters->centerId ?? ($assignedCenterId && $filters->status === 'evacuated' ? $assignedCenterId : null);
 
@@ -118,7 +112,81 @@ class EloquentHouseholdRepository implements HouseholdRepositoryInterface
             }
         }
 
-        return $query->paginate(15, ['*'], 'page', $filters->page);
+        if ($applyRegistrationType) {
+            if ($filters->registrationType === 'new') {
+                $query->where('household_id', 'LIKE', 'NHH-%');
+            } elseif ($filters->registrationType === 'registered') {
+                $query->where('household_id', 'NOT LIKE', 'NHH-%');
+            }
+        }
+
+        if ($filters->vulnerableOnly) {
+            $query->whereHas('members', function ($q) {
+                $q->where('is_senior', 1)
+                    ->orWhere('is_pwd', 1)
+                    ->orWhere('is_pregnant', 1)
+                    ->orWhereHas('vulnerableGroupDetails');
+            });
+        }
+
+        return $query;
+    }
+
+    public function getFilteredList(HouseholdFilterDTO $filters, ?string $assignedCenterId): LengthAwarePaginator
+    {
+        return $this->buildFilteredQuery($filters, $assignedCenterId, true)
+            ->withCount([
+                'members',
+                'members as vulnerable_members_count' => function ($q) {
+                    $q->where('is_senior', 1)
+                        ->orWhere('is_pwd', 1)
+                        ->orWhere('is_pregnant', 1)
+                        ->orWhereHas('vulnerableGroupDetails');
+                },
+            ])
+            ->with([
+                'address.barangay',
+                'address.sitio',
+                'address.purok',
+                'currentEvacuation.center',
+                'currentEvacuation.event',
+                'currentEvacuation.unitAllocation.unit',
+                'latestEvacuation.center',
+                'latestEvacuation.event',
+            ])
+            ->orderBy('household_id', 'asc')
+            ->paginate(15, ['*'], 'page', $filters->page);
+    }
+
+    public function getSummaryStats(HouseholdFilterDTO $filters, ?string $assignedCenterId): array
+    {
+        $baseQuery = $this->buildFilteredQuery($filters, $assignedCenterId, false);
+
+        $totalHouseholds      = (clone $baseQuery)->count();
+        $newHouseholds        = (clone $baseQuery)->where('household_id', 'LIKE', 'NHH-%')->count();
+        $registeredHouseholds = max(0, $totalHouseholds - $newHouseholds);
+
+        $evacuatedHouseholds = (clone $baseQuery)
+            ->whereHas('currentEvacuation', function ($q) {
+                $q->where('evacuated_count', '>', 0);
+            })
+            ->count();
+
+        $notEvacuatedHouseholds = max(0, $totalHouseholds - $evacuatedHouseholds);
+
+        $totalMembers = HouseholdMember::whereIn(
+            'household_id',
+            (clone $baseQuery)->select('household_id')
+        )->count();
+
+        return [
+            'total_households'         => $totalHouseholds,
+            'registered_households'    => $registeredHouseholds,
+            'new_households'           => $newHouseholds,
+            'evacuated_households'     => $evacuatedHouseholds,
+            'not_evacuated_households' => $notEvacuatedHouseholds,
+            'total_members'            => $totalMembers,
+        ];
     }
 
     public function create(HouseholdDTO $dto): Household

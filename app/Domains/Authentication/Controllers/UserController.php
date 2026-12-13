@@ -295,6 +295,69 @@ class UserController extends Controller
     }
 
     /**
+     * Get all personnel station assignment logs across centers and events.
+     */
+    public function assignmentLogs(): JsonResponse
+    {
+        $rows = \Illuminate\Support\Facades\DB::connection('mysql_v2')
+            ->table('center_personnel_assignments as cpa')
+            ->leftJoin('users as u', 'u.user_id', '=', 'cpa.user_id')
+            ->leftJoin('users as ab', 'ab.user_id', '=', 'cpa.assigned_by')
+            ->leftJoin('evacuation_centers as ec', 'ec.evacuation_center_id', '=', 'cpa.evacuation_center_id')
+            ->leftJoin('disaster_events as de', 'de.event_id', '=', 'cpa.event_id')
+            ->select([
+                'cpa.assignment_id',
+                'cpa.user_id',
+                'cpa.evacuation_center_id',
+                'cpa.event_id',
+                'cpa.status',
+                'cpa.assigned_at',
+                'cpa.relieved_at',
+                'cpa.remarks',
+                'cpa.created_at',
+                'u.first_name as user_first_name',
+                'u.last_name as user_last_name',
+                'u.email as user_email',
+                'u.contact_number as user_contact_number',
+                'ab.first_name as assigned_by_first_name',
+                'ab.last_name as assigned_by_last_name',
+                'ec.name as center_name',
+                'de.name as event_name',
+                'de.started_at as event_started_at',
+                'de.ended_at as event_ended_at',
+            ])
+            ->orderByDesc('cpa.assigned_at')
+            ->orderByDesc('cpa.assignment_id')
+            ->limit(250)
+            ->get()
+            ->map(function ($row) {
+                $userName = trim(($row->user_first_name ?? '') . ' ' . ($row->user_last_name ?? ''));
+                $assignedByName = trim(($row->assigned_by_first_name ?? '') . ' ' . ($row->assigned_by_last_name ?? ''));
+                return [
+                    'assignment_id'        => $row->assignment_id,
+                    'user_id'              => $row->user_id,
+                    'user_name'            => $userName !== '' ? $userName : ($row->user_email ?: $row->user_id),
+                    'user_contact_number'  => $row->user_contact_number,
+                    'evacuation_center_id' => $row->evacuation_center_id,
+                    'center_name'          => $row->center_name ?: 'Unassigned Center',
+                    'event_id'             => $row->event_id,
+                    'event_name'           => $row->event_name,
+                    'status'               => $row->status ?: 'active',
+                    'assigned_at'          => $row->assigned_at,
+                    'relieved_at'          => $row->relieved_at,
+                    'assigned_by_name'     => $assignedByName !== '' ? $assignedByName : 'System',
+                    'remarks'              => $row->remarks,
+                    'created_at'           => $row->assigned_at ?? $row->created_at,
+                ];
+            })
+            ->values();
+
+        return response()->json([
+            'data' => $rows,
+        ]);
+    }
+
+    /**
      * Get assignment history for a given user.
      */
     public function assignments(string $user_id, UserRepositoryInterface $userRepository): JsonResponse

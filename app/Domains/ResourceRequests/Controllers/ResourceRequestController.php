@@ -160,7 +160,7 @@ class ResourceRequestController extends BaseApiController
     #[OA\Response(response: 422, description: 'Invalid status')]
     public function updateStatus(UpdateResourceRequestStatusRequest $request, $id, UpdateResourceRequestStatusAction $action)
     {
-        if (Auth::user()?->isEvacAdmin() || Auth::user()?->isSuperAdmin()) {
+        if (Auth::user()?->isEvacAdmin()) {
             abort(403, 'Resource request status cannot be updated manually by admins. Status updates are managed by external response systems.');
         }
 

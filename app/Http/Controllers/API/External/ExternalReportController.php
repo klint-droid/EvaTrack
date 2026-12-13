@@ -23,6 +23,18 @@ class ExternalReportController extends Controller
     ) {}
 
     /**
+     * GET /api/v1/external/reports/options
+     * Returns dynamic disaster events, evacuation centers, sitios, and available finding sections.
+     */
+    public function options(): JsonResponse
+    {
+        return response()->json([
+            'status' => 'success',
+            'data'   => $this->exportService->getReportOptions(),
+        ]);
+    }
+
+    /**
      * GET  /api/v1/external/reports
      * POST /api/v1/external/reports/generate
      *
@@ -35,13 +47,16 @@ class ExternalReportController extends Controller
     public function generate(Request $request): Response
     {
         $validated = $request->validate([
-            'report_type' => 'nullable|string|in:demographics,dromic,utilization,vulnerable,resources,issues,daily-intake,general,all',
-            'format'      => 'nullable|string|in:json,pdf',
-            'event_id'    => 'nullable|string',
-            'center_id'   => 'nullable|string',
-            'range'       => 'nullable|string|in:24h,3d,7d,all',
-            'start_date'  => 'nullable|date',
-            'end_date'    => 'nullable|date|after_or_equal:start_date',
+            'report_type'       => 'nullable|string|in:demographics,dromic,utilization,vulnerable,resources,issues,daily-intake,general,all',
+            'format'            => 'nullable|string|in:json,pdf,csv',
+            'event_id'          => 'nullable|string',
+            'center_id'         => 'nullable|string',
+            'sitio_id'          => 'nullable|string',
+            'sections'          => 'nullable',
+            'partner_reference' => 'nullable|string|max:100',
+            'range'             => 'nullable|string|in:24h,3d,7d,all',
+            'start_date'        => 'nullable|date',
+            'end_date'          => 'nullable|date|after_or_equal:start_date',
         ]);
 
         $reportType    = strtolower($validated['report_type'] ?? 'general');
@@ -59,6 +74,10 @@ class ExternalReportController extends Controller
 
         if ($format === 'pdf') {
             return $this->generatePdfLink($request, $reportType, $eventId, $centerId, $startDate, $endDate);
+        }
+
+        if ($format === 'csv') {
+            return $this->generateCsvLink($request, $reportType);
         }
 
         if (in_array($reportType, ['general', 'all'], true)) {
@@ -114,9 +133,11 @@ class ExternalReportController extends Controller
             );
 
             $pdfBinary = $this->renderer->renderViewToPdfBinary('exports.general', [
-                'title'     => 'General Evacuation Operations, Resources & Issues Report',
-                'meta'      => $this->exportService->getFilterMeta($request),
-                'analytics' => $generalReport,
+                'title'            => 'BDRRMC Evacuation Operations Report',
+                'meta'             => $this->exportService->getFilterMeta($request),
+                'analytics'        => $generalReport,
+                'selectedSections' => $generalReport['selected_sections'] ?? null,
+                'partnerReference' => $generalReport['partner_reference'] ?? null,
             ]);
         } else {
             $payload   = $this->exportService->buildReport($reportType, $request);
@@ -170,8 +191,80 @@ class ExternalReportController extends Controller
     }
 
     /**
+     * Generates a CSV report file, saves it to the active report disk,
+     * and returns a 30-minute expiring signed URL for download.
+     */
+    private function generateCsvLink(Request $request, string $reportType): JsonResponse
+    {
+        $payload = in_array($reportType, ['general', 'all'], true)
+            ? $this->exportService->buildSituationReportPayload($request)
+            : $this->exportService->buildReport($reportType, $request);
+
+        $stream = fopen('php://temp', 'r+');
+        fwrite($stream, "\xEF\xBB\xBF");
+        if (!empty($payload->headers)) {
+            fputcsv($stream, $payload->headers);
+        }
+        foreach ($payload->rows as $row) {
+            fputcsv($stream, array_map(
+                fn ($val) => is_bool($val) ? ($val ? 'Yes' : 'No') : ($val ?? ''),
+                $row
+            ));
+        }
+        if (!empty($payload->totalsRows)) {
+            fputcsv($stream, []);
+            foreach ($payload->totalsRows as $totalRow) {
+                fputcsv($stream, array_map(
+                    fn ($val) => is_bool($val) ? ($val ? 'Yes' : 'No') : ($val ?? ''),
+                    $totalRow
+                ));
+            }
+        }
+        rewind($stream);
+        $csvContent = stream_get_contents($stream);
+        fclose($stream);
+
+        $safePrefix  = $reportType === 'all' ? 'general' : $reportType;
+        $timestamp   = now()->format('Ymd_His');
+        $randomHash  = Str::random(8);
+        $fileName    = "evatrack_{$safePrefix}_{$timestamp}_{$randomHash}.csv";
+        $storagePath = "reports/{$fileName}";
+
+        $disk = env('REPORT_DISK', 'local');
+        Storage::disk($disk)->put($storagePath, $csvContent);
+
+        $expiresAt = now()->addMinutes(30);
+        if ($disk === 's3') {
+            $downloadUrl = Storage::disk('s3')->temporaryUrl($storagePath, $expiresAt, [
+                'ResponseContentType'        => 'text/csv; charset=UTF-8',
+                'ResponseContentDisposition' => "attachment; filename=\"{$fileName}\"",
+            ]);
+            $attachmentUrl = $downloadUrl;
+        } else {
+            $downloadUrl = URL::temporarySignedRoute(
+                'external.reports.download',
+                $expiresAt,
+                ['filename' => $fileName, 'download' => 1]
+            );
+            $attachmentUrl = $downloadUrl;
+        }
+
+        return response()->json([
+            'status'             => 'success',
+            'message'            => 'Report generated successfully.',
+            'report_type'        => $safePrefix,
+            'format'             => 'csv',
+            'file_name'          => $fileName,
+            'download_url'       => $downloadUrl,
+            'attachment_url'     => $attachmentUrl,
+            'expires_at'         => $expiresAt->toIso8601String(),
+            'expires_in_minutes' => 30,
+        ], 200);
+    }
+
+    /**
      * GET /api/v1/external/reports/download/{filename}
-     * Serves the generated PDF from local storage using a Laravel signed URL.
+     * Serves the generated PDF or CSV from local storage using a Laravel signed URL.
      */
     public function download(Request $request, string $filename): StreamedResponse
     {
@@ -183,10 +276,12 @@ class ExternalReportController extends Controller
             abort(404, 'The requested report file does not exist or has expired.');
         }
 
-        $disposition = $request->boolean('download') ? 'attachment' : 'inline';
+        $isCsv       = str_ends_with(strtolower($safeName), '.csv');
+        $contentType = $isCsv ? 'text/csv; charset=UTF-8' : 'application/pdf';
+        $disposition = ($isCsv || $request->boolean('download')) ? 'attachment' : 'inline';
 
         return Storage::disk($disk)->response($filePath, $safeName, [
-            'Content-Type'        => 'application/pdf',
+            'Content-Type'        => $contentType,
             'Content-Disposition' => "{$disposition}; filename=\"{$safeName}\"",
             'Cache-Control'       => 'private, max-age=1800',
         ]);

@@ -56,7 +56,7 @@ class EvacuationCenterController extends BaseApiController
     #[OA\Response(response: 403, description: 'Forbidden')]
     public function store(StoreEvacuationCenterRequest $request, CreateEvacuationCenterAction $action)
     {
-        $this->authorizeRole('evac_admin');
+        $this->authorizeRole('super_admin', 'evac_admin');
 
         $dto = EvacuationCenterDTO::fromRequest($request);
         $center = $action->execute($dto);
@@ -114,7 +114,7 @@ class EvacuationCenterController extends BaseApiController
     #[OA\Response(response: 404, description: 'Center not found')]
     public function update(UpdateEvacuationCenterRequest $request, EvacuationCenter $center, UpdateEvacuationCenterAction $action)
     {
-        $this->authorizeRole('evac_admin');
+        $this->authorizeRole('super_admin', 'evac_admin');
 
         $dto = EvacuationCenterDTO::fromRequest($request);
         $updatedCenter = $action->execute($center, $dto);
@@ -136,7 +136,7 @@ class EvacuationCenterController extends BaseApiController
     #[OA\Response(response: 422, description: 'Cannot disable center with active evacuations')]
     public function toggleStatus(\Illuminate\Http\Request $request, EvacuationCenter $center, DeleteEvacuationCenterAction $action)
     {
-        $this->authorizeRole('evac_admin');
+        $this->authorizeRole('super_admin', 'evac_admin');
 
         $requestedStatus = $request->input('status');
         if ($requestedStatus !== null && !in_array(strtolower((string) $requestedStatus), ['active', 'inactive'], true)) {
@@ -170,7 +170,7 @@ class EvacuationCenterController extends BaseApiController
     #[OA\Response(response: 422, description: 'Cannot disable center with active evacuations')]
     public function destroy(EvacuationCenter $center, DeleteEvacuationCenterAction $action)
     {
-        $this->authorizeRole('evac_admin');
+        $this->authorizeRole('super_admin', 'evac_admin');
 
         try {
             $updated = $action->execute($center);
