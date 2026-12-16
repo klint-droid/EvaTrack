@@ -1,511 +1,632 @@
-# EvaTrack SMS Alerts, Manual Retry, Partial Failure & Webhook — Complete Code & Change Documentation
+# EvaTrack SMS Alerts, Manual Retry & Webhook — Full Code Walkthrough (With Sample Values)
 
-This document is the complete technical reference for all **Backend (`EvaTrack`)** and **Frontend (`EvaTrackFrontEnd`)** changes implemented for EvaTrack's upgraded SMS Emergency Broadcast system — including Android SMS Gateway (`sms-gate.app`) integration, pending-first delivery tracking (zero false `"Delivered"` states), real-time per-household webhooks, fallback gateway status sync, targeted manual retry with a persistent `retry_count` counter, human-readable error handling, in-app bell failure notifications, and the 3-tab / 4-state UI.
+This guide walks through **both phases** of the upgraded SMS Emergency Broadcast system in **EvaTrack** (Backend) and **EvaTrackFrontEnd** (Frontend) with **exact code blocks and concrete sample values** traced from the UI click down to MySQL (`shared_db`) and back.
+
+- **Part 1 (Implemented First — Before Webhooks):** TextBee removal, Android SMS Gateway integration, human-readable error handling, failed status marking, persistent manual `retry_count` (`0` → `1` → `2`...), targeted retry, and the **All Dispatches | Delivered Alerts | Failed Alerts** workspace UI.
+- **Part 2 (Added Next — Webhooks & Live Tracking):** Pending-first SMS queuing (zero false `"Delivered"`), real-time Android SMS Gateway webhooks (`sms:sent`, `sms:delivered`, `sms:failed`), per-household partial failure (`4 delivered, 1 failed`), fallback `GET /message/{id}` status sync, silent 5-second auto-polling, and in-app bell failure alerts.
 
 ---
 
-## 1. Complete Inventory of Changed Files
+# PART 1: Core Feature (Before Webhooks) — Failed SMS Handling, Manual Retry & Alerts Lists
 
-### Backend (`C:\CAPSTONE\EvaTrack`)
+## 1.1 Overview of Files Changed in Part 1
 
-| Action | File | Purpose |
+| Layer | File | What Changed |
 | :--- | :--- | :--- |
-| **Created** | `database/migrations/2026_12_16_111500_add_retry_count_to_notifications_table.php` | Adds `retry_count` (`UNSIGNED INT DEFAULT 0`) to `shared_db.notifications`. |
-| **Created** | `app/Domains/Notifications/Controllers/SmsGatewayWebhookController.php` | Receives `sms:sent`, `sms:delivered`, and `sms:failed` callbacks from Android SMS Gateway per recipient phone number. |
-| **Created** | `app/Console/Commands/RegisterSmsGateWebhooks.php` | Artisan CLI command (`php artisan smsgate:register-webhooks`) to register, list, and clear webhooks on the phone. |
-| **Modified** | `app/Domains/Notifications/Services/SmsGateService.php` | Added `formatFriendlyError()` (network, HTTP, and Android SIM/carrier errors), tuned timeouts, and added `getMessageStatus()` (`GET /message/{id}`) fallback polling. |
-| **Modified** | `app/Domains/Notifications/Services/NotificationService.php` | Pending-first SMS queuing, removed automatic 3x retry loop, added targeted `retryFailedSms()`, fallback `syncSmsDeliveryStatus()`, seeded `delivered` (`status_id = 6`), and deduplicated `notifySenderOfSmsFailure()` bell alerts. |
-| **Modified** | `app/Domains/Notifications/Models/Notification.php` | Added `retry_count` to `$fillable` and `$casts`, appended `sms_delivery` accessor with friendly error formatting. |
-| **Modified** | `app/Domains/Notifications/Controllers/NotificationController.php` | Added `GET /notifications/failed`, `POST /notifications/{id}/retry`, `?status=delivered\|failed` filters, `tabCounts()` (`all_total`, `delivered_total`, `failed_total`), `syncRecentInFlightSms()`, and `show()` status sync. |
-| **Modified** | `routes/api.php` | Registered `/notifications/failed`, `/notifications/{notification}/retry`, and public `POST /webhooks/sms-gateway`. |
-| **Modified** | `app/Infrastructure/Providers/RepositoryServiceProvider.php` | Bound `SmsGatewayInterface` directly to `SmsGateService` (removed TextBee switch). |
-| **Modified** | `app/Domains/Authentication/Actions/AssignCenterAction.php` | Replaced `TextBeeService` dependency with `SmsGatewayInterface`. |
-| **Modified** | `app/Domains/Analytics/Calculators/BroadcastMetricsCalculator.php` | Unified SMS channel metric label to `'SMS (SMS Gateway)'`. |
-| **Modified** | `config/services.php` | Removed `textbee` config block, defaulted `sms.driver` to `'smsgate'`, added `sms_gateway.webhook_secret`. |
-| **Deleted** | `app/Domains/Notifications/Services/TextBeeService.php` | Removed legacy TextBee driver. |
-| **Deleted** | `app/Console/Commands/TestTextBee.php` | Removed legacy TextBee Artisan command. |
-
-### Frontend (`C:\CAPSTONE\EvaTrackFrontEnd`)
-
-| Action | File | Purpose |
-| :--- | :--- | :--- |
-| **Modified** | `src/api/alerts/sendAlert.ts` | Added `SmsDeliveryMeta` (`manual_retries`, `sent_count`, `pending_count`, `failed_count`, `last_error`, timestamps), `retry_count` on `SendAlertResponse`, and `45000ms` Axios timeout. |
-| **Modified** | `src/api/alerts/getAlerts.ts` | Added `?status=` support to `getAlerts()`, typed `all_total` / `delivered_total` / `failed_total`, added `getFailedAlerts()` and `retryFailedAlert()`. |
-| **Modified** | `src/components/alerts/CreateAlertForm.jsx` | Passes `results` array to `onSent(results)` so the parent knows if an alert is `pending`, `sent`, or `failed`. |
-| **Modified** | `src/components/ui/WorkspaceTabs.jsx` | Added optional `tab.badgeClassName` for emerald (`Delivered Alerts`) and rose (`Failed Alerts`) tab counters. |
-| **Modified** | `src/pages/EvacuationAlerts.jsx` | Added 3 workspace tabs, 4-state Delivery Status (`Sending...`, `Delivered`, `Partially Delivered`, `Failed`), `Retries` column (`0`, `1`, `2`...), silent 5-second auto-polling while `pending`, `Retry Failed SMS` inside `...` menu, friendly error formatter, and `?tab=&notif=` deep-linking. |
-| **Modified** | `src/components/alerts/AlertDetailModal.jsx` | Added 5-second auto-polling while SMS is in-flight, `pending` count/badges (`SENDING`), amber `Partially Delivered` header pill, and red `SMS Delivery Failed` callout card with `Retry SMS Delivery` button. |
-| **Modified** | `src/components/notifications/NotificationBell.jsx` | Added rose `AlertTriangle` icon for `sms_delivery_failed` and click routing straight to `/evacuation-alerts?tab=failed&notif=<id>`. |
+| **Migration** | `EvaTrack/database/migrations/2026_12_16_111500_add_retry_count_to_notifications_table.php` | Added `retry_count UNSIGNED INT DEFAULT 0` to `notifications`. |
+| **Provider / Config** | `EvaTrack/app/Infrastructure/Providers/RepositoryServiceProvider.php`, `config/services.php`, `AssignCenterAction.php`, `BroadcastMetricsCalculator.php` | Deleted legacy **TextBee** (`TextBeeService.php`, `TestTextBee.php`) and bound `SmsGatewayInterface` exclusively to `SmsGateService`. |
+| **Backend Gateway** | `EvaTrack/app/Domains/Notifications/Services/SmsGateService.php` | Added `formatFriendlyError()` and tight HTTP timeouts (`connectTimeout(3)`, `timeout(4–8s)`). |
+| **Backend Model** | `EvaTrack/app/Domains/Notifications/Models/Notification.php` | Added `retry_count` fillable/cast and `sms_delivery` JSON accessor. |
+| **Backend Service** | `EvaTrack/app/Domains/Notifications/Services/NotificationService.php` | Batching (20/request), circuit breaker, failure marking (`status = 'failed'`), and `retryFailedSms()` (increments `retry_count` + cleans stale failed logs). |
+| **Backend API** | `EvaTrack/app/Domains/Notifications/Controllers/NotificationController.php`, `routes/api.php` | Added `GET /api/notifications/failed`, `POST /api/notifications/{notification}/retry`, `?status=delivered\|failed` filters, and `tabCounts()`. |
+| **Frontend API** | `EvaTrackFrontEnd/src/api/alerts/sendAlert.ts`, `getAlerts.ts` | Added `SmsDeliveryMeta`, `retry_count`, `getFailedAlerts()`, `retryFailedAlert()`, `45000ms` timeout. |
+| **Frontend UI** | `CreateAlertForm.jsx`, `WorkspaceTabs.jsx`, `EvacuationAlerts.jsx`, `AlertDetailModal.jsx` | Added **All Dispatches | Delivered Alerts | Failed Alerts** tabs, `Retries` column (`0`, `1`, `2`...), friendly error messages, and `Retry Failed SMS` in the `...` row menu + details panel. |
 
 ---
 
-## 2. End-to-End Architecture & Process Flow
+## 1.2 Walkthrough 1A: Sending an SMS When the Gateway Is Unreachable (Failure Flow)
 
-```mermaid
-flowchart TD
-    A["Admin clicks Confirm & Broadcast (SMS)"] --> B["POST /api/notifications"]
-    B --> C["NotificationService::sendToChannels()"]
-    C --> D["Dispatch Push first (OneSignal)"]
-    D --> E["Dispatch SMS in batches of 20 via SmsGateService"]
+Suppose an Evacuation Admin (`user_id = "USR-2026-0001"`) sends an SMS broadcast **`"Evacuate Now!"`** to **5 non-evacuated households**, while the phone's SMS Gateway Local Server is **turned OFF**.
 
-    E -->|Gateway Offline / Auth / Timeout| F["Log batch households as 'failed' (status_id = 2)"]
-    F --> G["notifications.status = 'failed', retry_count = 0, save friendly last_error"]
-    G --> H["Create UserNotification bell alert -> UI opens Failed Alerts tab"]
+### Step 1 — Frontend Form Submits Payload (`CreateAlertForm.jsx` → `sendAlert.ts`)
 
-    E -->|Phone Accepts Batch (HTTP 202 + messageId)| I["Log households as 'pending' (status_id = 3) & alert status = 'pending'"]
-    I --> J["UI displays spinning 'Sending... (0/5 confirmed)' & auto-polls every 5s"]
-    J --> K["Phone SIM transmits SMS to each household"]
+**File:** `EvaTrackFrontEnd/src/components/alerts/CreateAlertForm.jsx`
+```jsx
+const payload = {
+    message: finalMessage,          // "Evacuate Now!"
+    channel: channelVal,            // "sms"
+    target_filter: targetFilter,    // "not_evacuated"
+    evacuation_center_id: centerId, // undefined
+};
+return sendAlert(payload);
 
-    K --> L1["Webhook: sms:delivered (4 valid PH numbers -> still Sending 4/5)"]
-    K --> L2["Webhook: sms:failed (1 invalid number -> RESULT_RIL_MODEM_ERR)"]
-    K -.->|Backup if webhook missed| L3["Fallback Sync: GET /message/{id} on Alert View or Table Poll"]
-
-    L1 --> M1["Update ONLY matched household log -> 'delivered' (status_id = 6)"]
-    L2 --> M2["Update ONLY matched household log -> 'failed' (status_id = 2) + Bell Alert"]
-    L3 --> M2
-
-    M1 --> N["Recalculate sms_delivery: sent=4, pending=0, failed=1"]
-    M2 --> N
-    N --> O["Table auto-flips to Amber 'Partially Delivered (4/5 sent · 1 failed)' & Bell lights up"]
-
-    O --> P["Admin clicks '...' -> Retry Failed SMS (or clicks Bell -> Retry SMS Delivery)"]
-    P --> Q["POST /api/notifications/{id}/retry"]
-    Q --> R["retryFailedSms(): skips 4 delivered households, sends ONLY to 1 failed household"]
-    R --> S["Increment retry_count (0 -> 1), replace stale failed log, status = 'pending'"]
-    S -->|Webhook confirms delivered| T["sent=5, pending=0, failed=0 -> moves to Delivered Alerts tab"]
-    S -->|Fails again| U["Stays in Failed Alerts with retry_count = 1 & updated friendly error"]
+// After Promise.all resolves, pass full API results back to EvacuationAlerts.jsx:
+const results = await Promise.all(promises);
+clearDraft();
+onSent(results);
+onClose();
 ```
 
----
-
-## 3. Database Schema & Storage
-
-### 3.1 Migration (`retry_count`)
-**File:** `EvaTrack/database/migrations/2026_12_16_111500_add_retry_count_to_notifications_table.php`
-
-```php
-public function up(): void
-{
-    if (!Schema::connection('mysql_v2')->hasColumn('notifications', 'retry_count')) {
-        Schema::connection('mysql_v2')->table('notifications', function (Blueprint $table) {
-            $table->unsignedInteger('retry_count')->default(0)->after('status');
-        });
-    }
-}
-```
-
-### 3.2 Tables & Fields in `shared_db`
-
-| Table | Columns Used | Description |
-| :--- | :--- | :--- |
-| `notifications` | `status`, `retry_count`, `feed_payload_json`, `last_sent_at` | `status` transitions `pending` → `sent` / `failed`. `retry_count` starts at `0` and increments `+1` on each manual retry. `feed_payload_json['sms_delivery']` holds `manual_retries`, `sent_count`, `pending_count`, `failed_count`, `last_error`, `failed_at`, `retried_at`, `last_webhook_event`, `webhook_updated_at`, and `synced_at`. |
-| `notification_logs` | `notification_id`, `household_id`, `channel_id`, `status_id`, `external_message_id`, `sent_at` | Tracks delivery status **per household**. Stores the phone gateway's `external_message_id` so webhooks and fallback sync match the exact household inside a multi-recipient batch. |
-| `notification_statuses` | `status_id`, `status_key`, `status_label` | Lookup values: `1 = sent`, `2 = failed`, `3 = pending`, `4 = scheduled`, `5 = cancelled`, **`6 = delivered`**. |
-| `user_notifications` | `user_id`, `type`, `title`, `message`, `data`, `read_at` | Stores deduplicated `type = 'sms_delivery_failed'` bell notifications for the sender (`sent_by`) with `data = { notif_id, failed_count, total_count, retry_count, error }`. |
-
----
-
-## 4. Backend Code Documentation (`C:\CAPSTONE\EvaTrack`)
-
-### 4.1 Gateway Binding & TextBee Removal
-
-**`app/Infrastructure/Providers/RepositoryServiceProvider.php`**
-```php
-$this->app->bind(SmsGatewayInterface::class, SmsGateService::class);
-$this->app->bind(PushGatewayInterface::class, OneSignalService::class);
-```
-
-**`app/Domains/Authentication/Actions/AssignCenterAction.php`**
-```php
-public function __construct(
-    private readonly UserRepositoryInterface $userRepository,
-    private readonly SmsGatewayInterface $smsGateway
-) {}
-// Calls $this->smsGateway->send($recipientPhone, $smsMessage) for center assignment/unassignment SMS.
-```
-
-**`config/services.php`**
-```php
-'sms' => [
-    'driver' => env('SMS_DRIVER', 'smsgate'),
-],
-'sms_gateway' => [
-    'base_url'       => env('SMS_GATEWAY_BASE_URL', 'https://api.sms-gate.app/3rdparty/v1'),
-    'message_path'   => env('SMS_GATEWAY_MESSAGE_PATH', '/messages'),
-    'username'       => env('SMS_GATEWAY_USERNAME'),
-    'password'       => env('SMS_GATEWAY_PASSWORD'),
-    'sim_number'     => env('SMS_GATEWAY_SIM_NUMBER'),
-    'timeout'        => (int) env('SMS_GATEWAY_TIMEOUT', 20),
-    'webhook_secret' => env('SMS_GATEWAY_WEBHOOK_SECRET'),
-],
-```
-
----
-
-### 4.2 `SmsGateService.php` — Friendly Errors, Sending & Status Query
-
-**File:** `app/Domains/Notifications/Services/SmsGateService.php`
-
-#### A. Human-Readable Error Translation (`formatFriendlyError`)
-Converts low-level cURL, HTTP, and Android SMS Manager/RIL errors into readable messages (while logging raw technical errors to `storage/logs/laravel.log`):
-
-```php
-public static function formatFriendlyError(?string $rawError, ?int $statusCode = null): string
-{
-    $raw   = trim((string) $rawError);
-    $lower = strtolower($raw);
-
-    if ($statusCode === 401 || str_contains($lower, 'http 401') || str_contains($lower, 'unauthorized')) {
-        return 'SMS gateway authentication failed. Please check gateway credentials.';
-    }
-    if ($statusCode === 403 || str_contains($lower, 'http 403') || str_contains($lower, 'forbidden')) {
-        return 'SMS gateway denied access. Please check gateway permissions.';
-    }
-    if ($statusCode === 404 || str_contains($lower, 'http 404')) {
-        return 'SMS gateway endpoint not found. Please verify gateway URL settings.';
-    }
-    if ($statusCode === 429 || str_contains($lower, 'http 429') || str_contains($lower, 'too many requests')) {
-        return 'SMS gateway rate limit reached. Please wait a moment and try again.';
-    }
-    if (($statusCode !== null && $statusCode >= 500) || preg_match('/\bhttp 5\d\d\b/', $lower)) {
-        return 'SMS gateway service is temporarily unavailable. Please retry shortly.';
-    }
-    if (str_contains($lower, 'curl error 6') || str_contains($lower, 'could not resolve host')) {
-        return 'Unable to reach SMS gateway. Please check internet connection.';
-    }
-    if (str_contains($lower, 'curl error 7') || str_contains($lower, 'failed to connect') || str_contains($lower, 'connection refused')) {
-        return 'SMS gateway is unreachable. Make sure the SMS Gateway server is online.';
-    }
-    if (str_contains($lower, 'curl error 28') || str_contains($lower, 'timed out') || str_contains($lower, 'timeout')) {
-        return 'SMS gateway timed out. The server took too long to respond.';
-    }
-    if (str_contains($lower, 'radio off') || str_contains($lower, 'radio_off')) {
-        return 'SMS gateway phone cellular radio is off (check Airplane Mode or SIM state).';
-    }
-    if (str_contains($lower, 'no service') || str_contains($lower, 'no_service')) {
-        return 'No cellular network signal on the SMS gateway phone.';
-    }
-    if (str_contains($lower, 'generic failure') || str_contains($lower, 'generic_failure')) {
-        return 'Carrier/SIM failed to send SMS (check SIM load/promo or recipient number).';
-    }
-    if (str_contains($lower, 'result_ril_modem_err') || str_contains($lower, 'ril_modem') || str_contains($lower, 'modem_err')) {
-        return 'Carrier/SIM rejected the SMS (invalid recipient number or unsupported network).';
-    }
-    // Strip libcurl docs links & URL noise from any other technical message
-    $cleaned = preg_replace('/\s*\(see https?:\/\/[^)]+\)/i', '', $raw);
-    $cleaned = preg_replace('/\s+for https?:\/\/\S+/i', '', (string) $cleaned);
-    return trim((string) $cleaned) ?: 'SMS delivery failed. Please try again.';
-}
-```
-
-#### B. Direct Gateway Status Fallback (`getMessageStatus`)
-Calls `GET {base_url}{message_path}/{messageId}` with short timeouts (`connectTimeout(2)`, `timeout(3)`) so EvaTrack can pull per-recipient `Delivered` / `Sent` / `Failed` states directly from the phone whenever a webhook was missed:
-
-```php
-public function getMessageStatus(string $messageId): array
-{
-    $endpoint = $this->baseUrl . $this->messagePath . '/' . urlencode(trim($messageId));
-
-    $response = Http::withBasicAuth($this->username, $this->password)
-        ->acceptJson()
-        ->connectTimeout(2)
-        ->timeout(3)
-        ->get($endpoint);
-    // Returns ['success' => true, 'recipients' => [['phoneNumber' => ..., 'state' => ..., 'error' => ...]], 'state' => ...]
-}
-```
-
----
-
-### 4.3 `Notification.php` — Model Attributes & Friendly Formatting
-
-**File:** `app/Domains/Notifications/Models/Notification.php`
-
-```php
-protected $fillable = [
-    // ...
-    'status',
-    'retry_count',
-    'target_filter',
-    'feed_payload_json',
-];
-
-protected $casts = [
-    // ...
-    'retry_count' => 'integer',
-    'feed_payload_json' => 'array',
-];
-
-protected $appends = [
-    'recurrence_type',
-    'recurrence_interval_minutes',
-    'recurrence_interval_value',
-    'recurrence_interval_unit',
-    'sms_delivery',
-];
-
-public function getSmsDeliveryAttribute()
-{
-    $feed = $this->feed_payload_json;
-    if (is_string($feed)) {
-        $feed = json_decode($feed, true);
-    }
-    $delivery = is_array($feed['sms_delivery'] ?? null) ? $feed['sms_delivery'] : null;
-    if ($delivery && !empty($delivery['last_error'])) {
-        $delivery['last_error'] = SmsGateService::formatFriendlyError((string) $delivery['last_error']);
-    }
-    return $delivery;
-}
-```
-
----
-
-### 4.4 `NotificationService.php` — Pending-First Dispatch, Targeted Retry, Fallback Sync & Bell Alerts
-
-**File:** `app/Domains/Notifications/Services/NotificationService.php`
-
-#### A. Pending-First Dispatch (`dispatchSms` & `sendToChannels`)
-- Push notifications dispatch **first** so an offline SMS gateway never blocks mobile push.
-- `dispatchSms()` chunks households into batches of **20**. When the gateway responds with `success: true` and a `message_id`, logs are inserted with `status_id = pending (3)` instead of prematurely marking them `sent`:
-
-```php
-$isQueued = !empty($result['success']) && $extId !== null && trim((string) $extId) !== '';
-$statusId = $isQueued ? $pendingId : (!empty($result['success']) ? $sentId : $failedId);
-$sentAt   = (!$isQueued && !empty($result['success'])) ? $now : null;
-```
-
-- `sendToChannels()` sets `notifications.status`:
-  - `'pending'` if any SMS batch was queued on the phone (`pending_count > 0`)
-  - `'failed'` if the gateway failed immediately (`failed > 0 && sent === 0 && pending === 0`) — and immediately creates a bell alert via `self::notifySenderOfSmsFailure(...)`
-  - `'sent'` otherwise (e.g., Push-only broadcast)
-
-#### B. Targeted Manual Retry (`retryFailedSms`)
-1. Queries `notification_logs` for households already marked `sent` or `delivered` and **excludes** them (no duplicate SMS spam).
-2. Finds only households with `failed` SMS logs (falling back to recipients if no logs exist).
-3. Deletes stale `failed` SMS rows for those households before re-sending so a 5-household alert never inflates to `10` or `15` failed logs.
-4. Dispatches only those failed households, increments `retry_count = ($notification->retry_count ?? 0) + 1`, saves `status = 'pending'` (if queued) or `'failed'` (if gateway rejected immediately), and triggers a bell alert if it failed immediately.
-
-#### C. Fallback Status Sync (`syncSmsDeliveryStatus`)
-Queries SMS `notification_logs` still in `pending (3)` or `sent (1)` state, fetches `SmsGateService::getMessageStatus($extId)`, matches phone numbers using `PhoneNumber::variants()`, updates individual logs to `sent (1)`, `delivered (6)`, or `failed (2)`, recalculates `sent_count` / `pending_count` / `failed_count`, updates `notifications.status`, and triggers `notifySenderOfSmsFailure()` if any household newly failed.
-
-#### D. Deduplicated Bell Alert (`notifySenderOfSmsFailure`)
-Creates or updates one unread `UserNotification` (`type = 'sms_delivery_failed'`) per `(user_id, notif_id, retry_count)` so multiple failing recipients don't flood the admin's bell inbox:
-
-```php
-UserNotification::create([
-    'user_id' => $notification->sent_by,
-    'type'    => 'sms_delivery_failed',
-    'title'   => $failedCount >= $totalCount ? 'SMS Broadcast Failed' : 'SMS Broadcast Partially Failed',
-    'message' => "\"{$preview}\" — {$failedCount} of {$totalCount} household SMS failed. {$friendlyErr}",
-    'data'    => [
-        'notif_id'     => $notification->notif_id,
-        'failed_count' => $failedCount,
-        'total_count'  => $totalCount,
-        'retry_count'  => $retryCycle,
-        'error'        => $friendlyErr,
-    ],
-]);
-```
-
----
-
-### 4.5 `SmsGatewayWebhookController.php` — Real-Time Per-Household Callbacks
-
-**File:** `app/Domains/Notifications/Controllers/SmsGatewayWebhookController.php`
-**Route:** `POST /api/webhooks/sms-gateway` (public route in `routes/api.php`)
-
-1. **Optional HMAC-SHA256 Check:** If `SMS_GATEWAY_WEBHOOK_SECRET` is set in `.env`, verifies `X-Signature === hash_hmac('sha256', $rawBody . $timestamp, $secret)`.
-2. **Event Handling:** Accepts `sms:sent`, `sms:delivered`, and `sms:failed`.
-3. **Exact Household Matching (`findMatchingLog`):**
-   - Resolves `payload.recipient` (or `payload.phoneNumber`) via `PhoneNumber::variants()` (`+639553710861` ↔ `09553710861`, `+99363488084` ↔ `99363488084`).
-   - Matches `external_message_id = payload.messageId` **AND** `household_id` so only that 1 recipient's log row is updated.
-   - Falls back to single-recipient `messageId` match or latest SMS log for that household.
-4. **Live Summary Recalculation (`recalculateNotificationSummary`):**
-   - Counts `sent` (`sent` + `delivered`), `pending`, and `failed` across the latest log per household.
-   - Keeps `notifications.status = 'pending'` while `pendingCount > 0`.
-   - Transitions to `'failed'` if all failed (`failed > 0 && sent === 0`), or `'sent'` once all finish with at least 1 sent (where `failed_count > 0` renders as amber **Partially Delivered**).
-   - Calls `NotificationService::notifySenderOfSmsFailure()` whenever `sms:failed` arrives.
-
----
-
-### 4.6 `NotificationController.php` & `routes/api.php`
-
-**File:** `app/Domains/Notifications/Controllers/NotificationController.php`
-
-| Route | Method | What It Does |
-| :--- | :--- | :--- |
-| `POST /api/notifications` | `send()` | Dispatches alert; returns `status` (`pending` / `sent` / `failed` / `scheduled`), `retry_count`, `sms_delivery`, and accurate message. |
-| `GET /api/notifications` | `index()` | Runs `syncRecentInFlightSms()`, loads `failed_logs_count`, `pending_logs_count`, `sent_logs_count`, filters `?status=delivered` (`status='sent'` with 0 `failed` and 0 `pending` SMS logs) or `?status=failed`, and appends `all_total`, `delivered_total`, `failed_total`. |
-| `GET /api/notifications/failed` | `failed()` | Runs `syncRecentInFlightSms()` and lists all alerts with `status='failed'` OR any failed SMS log, plus all 3 tab counts. Registered **before** `/{notification}` in `routes/api.php`. |
-| `GET /api/notifications/{notification}` | `show()` | Calls `syncSmsDeliveryStatus()` for SMS/both alerts before returning alert details + eager-loaded `logs`. |
-| `POST /api/notifications/{notification}/retry` | `retry()` | Calls `retryFailedSms()` inside a `try/catch`, returning numbered status feedback (`"Retry #1 queued on SMS gateway..."` / `"Retry #1 failed: ..."`), updated `retry_count`, and `sms_delivery`. |
-
----
-
-### 4.7 `RegisterSmsGateWebhooks.php` — Webhook CLI Command
-
-**File:** `app/Console/Commands/RegisterSmsGateWebhooks.php`
-
-Registers `evatrack-sms-sent` (`sms:sent`), `evatrack-sms-delivered` (`sms:delivered`), and `evatrack-sms-failed` (`sms:failed`) on Android SMS Gateway's `POST /webhooks` endpoint:
-
-```powershell
-php artisan smsgate:register-webhooks https://<your-https-host>/api/webhooks/sms-gateway
-php artisan smsgate:register-webhooks --list
-php artisan smsgate:register-webhooks --clear
-```
-
----
-
-## 5. Frontend Code Documentation (`C:\CAPSTONE\EvaTrackFrontEnd`)
-
-### 5.1 API Layer (`sendAlert.ts` & `getAlerts.ts`)
-
-**`src/api/alerts/sendAlert.ts`**
+**File:** `EvaTrackFrontEnd/src/api/alerts/sendAlert.ts`
 ```ts
-export interface SmsDeliveryMeta {
-    attempts?: number;
-    retries?: number;
-    max_retries?: number;
-    manual_retries?: number;
-    sent_count?: number;
-    pending_count?: number;
-    failed_count?: number;
-    last_error?: string | null;
-    failed_at?: string | null;
-    retried_at?: string | null;
-}
-
 export const sendAlert = async (data: SendAlertPayload): Promise<SendAlertResponse> => {
-    const res = await API.post<SendAlertResponse>('/api/notifications', data, { timeout: 45000 });
+    const res = await API.post<SendAlertResponse>('/api/notifications', data, {
+        timeout: 45000,
+    });
     return res.data;
 };
 ```
 
-**`src/api/alerts/getAlerts.ts`**
-```ts
-export type AlertsListResponse = PaginatedResponse<NotificationItem> & {
-    all_total?: number;
-    delivered_total?: number;
-    failed_total?: number;
-};
-
-export const getAlerts = async (page = 1, eventId?: string | number, status?: string) => { /* GET /api/notifications */ };
-export const getFailedAlerts = async (page = 1, eventId?: string | number) => { /* GET /api/notifications/failed */ };
-export const retryFailedAlert = async (notifId: string | number) => { /* POST /api/notifications/{id}/retry, timeout: 45000 */ };
+**Sample HTTP Request:**
+```json
+POST /api/notifications
+{
+  "message": "Evacuate Now!",
+  "channel": "sms",
+  "target_filter": "not_evacuated"
+}
 ```
 
 ---
 
-### 5.2 Alerts Workspace (`EvacuationAlerts.jsx` & `WorkspaceTabs.jsx` & `CreateAlertForm.jsx`)
+### Step 2 — Backend Resolves Recipients & Calls SMS Gateway (`NotificationController.php` → `NotificationService.php`)
 
-**`src/pages/EvacuationAlerts.jsx`**
+**File:** `EvaTrack/app/Domains/Notifications/Controllers/NotificationController.php`
+```php
+public function send(SendNotificationRequest $request): JsonResponse
+{
+    $user = Auth::user(); // user_id = "USR-2026-0001"
 
-1. **3 Workspace Tabs (`WorkspaceTabs`):**
-   - **All Dispatches** (`allTotal`)
-   - **Delivered Alerts** (`deliveredTotal`, emerald badge when `> 0`)
-   - **Failed Alerts** (`failedTotal`, rose badge when `> 0`)
+    $payload = array_merge($request->validated(), [
+        'sent_by' => $user->user_id,
+    ]);
 
-2. **Silent 5-Second Auto-Polling While Pending:**
-   ```jsx
-   const hasPendingAlerts = alerts.some(
-       (a) => a.status === 'pending' || (a.pending_logs_count || 0) > 0 || (a.sms_delivery?.pending_count || 0) > 0
-   );
+    $notification = $this->service->dispatch($payload);
+    // ...
+}
+```
 
-   useEffect(() => {
-       if (!hasPendingAlerts) return undefined;
-       const timer = setInterval(() => {
-           fetchAlerts(pagination.current_page || 1, false, activeTab, true); // silent=true (no skeleton flash)
-       }, 5000);
-       return () => clearInterval(timer);
-   }, [hasPendingAlerts, pagination.current_page, activeTab, selectedEvent]);
+Inside **`NotificationService::dispatch()`**:
+1. Inserts a row into `shared_db.notifications` (e.g., `notif_id = 47`, `status = 'pending'`, `retry_count = 0`).
+2. Calls `resolveRecipients('not_evacuated', null, null)` → returns:
+   ```php
+   $householdIds = ['HH-2026-0001', 'HH-2026-0002', 'HH-2026-0003', 'HH-2026-0004', 'HH-2026-0005'];
+   ```
+3. Inserts 5 rows into `notification_recipients` and calls `sendToChannels($notification, $householdIds, ['sms'])`.
+
+Inside **`NotificationService::dispatchSms()`**:
+- Fetches households with non-empty `contact_number`:
+  ```php
+  // Sample rows from shared_db.households:
+  // HH-2026-0001 => "09553710861"
+  // HH-2026-0002 => "09171234502"
+  // HH-2026-0003 => "09171234503"
+  // HH-2026-0004 => "09171234504"
+  // HH-2026-0005 => "99363488084"
+  ```
+- Chunks into batches of **20** (`batch_size = 20` → 1 batch of 5 phones) and calls `$this->sms->send($phones, $details['message'])`.
+
+---
+
+### Step 3 — `SmsGateService::send()` Catches Gateway Error & Translates It
+
+**File:** `EvaTrack/app/Domains/Notifications/Services/SmsGateService.php`
+```php
+// 1. Normalize phone numbers to E.164:
+// ["+639553710861", "+639171234502", "+639171234503", "+639171234504", "+99363488084"]
+$payload = [
+    'textMessage'  => ['text' => $message],
+    'phoneNumbers' => $normalized,
+    'simNumber'    => 2,
+];
+
+$response = Http::withBasicAuth($this->username, $this->password)
+    ->acceptJson()
+    ->asJson()
+    ->connectTimeout(3)
+    ->timeout($this->timeout) // clamped 4–8s
+    ->post($endpoint, $payload); // http://100.90.122.73:3000/message
+```
+
+Because the phone's Local Server is OFF, cURL throws:
+> `cURL error 7: Failed to connect to 100.90.122.73 port 3000 after 2532 ms: Could not connect to server (see https://curl.se/libcurl/c/libcurl-errors.html) for http://100.90.122.73:3000/message`
+
+`SmsGateService::formatFriendlyError()` translates that raw exception into a clean message:
+```php
+if (str_contains($lower, 'curl error 7') || str_contains($lower, 'failed to connect') || str_contains($lower, 'connection refused')) {
+    return 'SMS gateway is unreachable. Make sure the SMS Gateway server is online.';
+}
+```
+
+**Sample Return Value of `SmsGateService::send()`:**
+```php
+[
+    'success'    => false,
+    'message_id' => null,
+    'error'      => 'SMS gateway is unreachable. Make sure the SMS Gateway server is online.',
+]
+```
+
+*(Other error translations handled by `formatFriendlyError()`: `cURL error 6` → `"Unable to reach SMS gateway. Please check internet connection."`, `cURL error 28` → `"SMS gateway timed out. The server took too long to respond."`, `HTTP 401` → `"SMS gateway authentication failed. Please check gateway credentials."`, `HTTP 429` → rate limit, `HTTP 5xx` → service unavailable.)*
+
+---
+
+### Step 4 — Logging Failed Rows & Marking `notifications.status = 'failed'`
+
+Back in **`NotificationService::dispatchSms()`**:
+- Sets `$gatewayDown = true` (circuit breaker so if there were 100 households / 5 batches, batches 2–5 fail immediately instead of timing out 4 more times).
+- Bulk-inserts **5 rows** into `notification_logs`:
+
+| `notification_id` | `household_id` | `channel_id` | `status_id` | `sent_at` | `external_message_id` |
+| :---: | :--- | :---: | :---: | :---: | :---: |
+| `47` | `HH-2026-0001` | `1` (`sms`) | `2` (`failed`) | `NULL` | `NULL` |
+| `47` | `HH-2026-0002` | `1` (`sms`) | `2` (`failed`) | `NULL` | `NULL` |
+| `47` | `HH-2026-0003` | `1` (`sms`) | `2` (`failed`) | `NULL` | `NULL` |
+| `47` | `HH-2026-0004` | `1` (`sms`) | `2` (`failed`) | `NULL` | `NULL` |
+| `47` | `HH-2026-0005` | `1` (`sms`) | `2` (`failed`) | `NULL` | `NULL` |
+
+Back in **`NotificationService::sendToChannels()`**:
+- Computes `$smsFailedCompletely = true` → `$finalStatus = 'failed'`.
+- Updates `shared_db.notifications` (`notif_id = 47`):
+  ```sql
+  UPDATE notifications
+  SET status = 'failed',
+      retry_count = 0,
+      last_sent_at = '2026-12-16 04:37:52',
+      feed_payload_json = '{
+        "sms_delivery": {
+          "manual_retries": 0,
+          "sent_count": 0,
+          "pending_count": 0,
+          "failed_count": 5,
+          "last_error": "SMS gateway is unreachable. Make sure the SMS Gateway server is online.",
+          "failed_at": "2026-12-16T04:37:52+00:00"
+        }
+      }'
+  WHERE notif_id = 47;
+  ```
+
+**Sample HTTP `201` JSON Response from `POST /api/notifications`:**
+```json
+{
+  "message": "SMS delivery failed: SMS gateway is unreachable. Make sure the SMS Gateway server is online.",
+  "notif_id": 47,
+  "status": "failed",
+  "retry_count": 0,
+  "recipient_count": 5,
+  "sms_delivery": {
+    "manual_retries": 0,
+    "sent_count": 0,
+    "pending_count": 0,
+    "failed_count": 5,
+    "last_error": "SMS gateway is unreachable. Make sure the SMS Gateway server is online.",
+    "failed_at": "2026-12-16T04:37:52+00:00"
+  }
+}
+```
+
+---
+
+### Step 5 — Frontend Switches Automatically to the **Failed Alerts** Tab
+
+**File:** `EvaTrackFrontEnd/src/pages/EvacuationAlerts.jsx`
+```jsx
+onSent={(results = []) => {
+    alertsCache = null;
+    const failedResults = results.filter((r) => r?.status === 'failed');
+    if (failedResults.length > 0) {
+        showAlert(
+            failedResults[0]?.message, // "SMS delivery failed: SMS gateway is unreachable..."
+            'SMS Delivery Failed',
+            'danger'
+        );
+        setActiveTab('failed');         // Automatically switches to Failed Alerts tab
+        fetchAlerts(1, true, 'failed'); // Calls GET /api/notifications/failed
+    }
+}}
+```
+
+**Sample JSON Response from `GET /api/notifications/failed`:**
+```json
+{
+  "current_page": 1,
+  "total": 2,
+  "all_total": 16,
+  "delivered_total": 14,
+  "failed_total": 2,
+  "data": [
+    {
+      "notif_id": 47,
+      "message": "Evacuate Now!",
+      "channel": "sms",
+      "status": "failed",
+      "retry_count": 0,
+      "recipients_count": 5,
+      "failed_logs_count": 5,
+      "pending_logs_count": 0,
+      "sent_logs_count": 0,
+      "sms_delivery": {
+        "manual_retries": 0,
+        "sent_count": 0,
+        "pending_count": 0,
+        "failed_count": 5,
+        "last_error": "SMS gateway is unreachable. Make sure the SMS Gateway server is online.",
+        "failed_at": "2026-12-16T04:37:52+00:00"
+      }
+    }
+  ]
+}
+```
+
+**What Renders on Screen (`EvacuationAlerts.jsx`):**
+- **Tabs:** `All Dispatches [16]` | `Delivered Alerts [14]` *(emerald)* | **`Failed Alerts [2]`** *(rose)*
+- **Delivery Status cell:** Red `✕ Failed (5 failed)` + `"SMS gateway is unreachable. Make sure the SMS Gateway server is online."`
+- **`Retries` column:** Neutral badge **`0`**
+- **Actions cell:** `...` ellipsis `RowMenu` containing **View Details**, **Retry Failed SMS**, and **Delete**.
+
+---
+
+## 1.3 Walkthrough 1B: Manual Retry (`retry_count`: `0` → `1` → `2`...)
+
+Now the admin clicks **`...` → Retry Failed SMS** on Notification `#47` (or opens the alert drawer and clicks **Retry SMS Delivery**).
+
+### Step 1 — Frontend Calls `POST /api/notifications/47/retry`
+
+**File:** `EvaTrackFrontEnd/src/api/alerts/getAlerts.ts`
+```ts
+export const retryFailedAlert = async (notifId: string | number): Promise<RetryAlertResponse> => {
+    const res = await API.post<RetryAlertResponse>(
+        `/api/notifications/${notifId}/retry`,
+        {},
+        { timeout: 45000 }
+    );
+    return res.data;
+};
+```
+
+### Step 2 — Backend Finds Only Failed Households, Clears Stale Failed Logs, & Increments `retry_count`
+
+**File:** `EvaTrack/app/Domains/Notifications/Services/NotificationService.php`
+```php
+public function retryFailedSms(Notification $notification): array
+{
+    $smsChannelId = $this->channelId('sms'); // 1
+    $failedId     = $this->statusId('failed'); // 2
+    $sentIds      = NotificationStatus::whereIn('status_key', ['sent', 'delivered'])
+        ->pluck('status_id')->all(); // [1, 6]
+
+    // 1. Exclude households that ALREADY succeeded (never spam them again)
+    $sentHouseholdIds = NotificationLog::where('notification_id', $notification->notif_id)
+        ->where('channel_id', $smsChannelId)
+        ->whereIn('status_id', $sentIds)
+        ->pluck('household_id')->filter()->unique()->all();
+    // Sample for #47 (all 5 failed): []
+
+    // 2. Collect ONLY households that failed
+    $failedHouseholdIds = NotificationLog::where('notification_id', $notification->notif_id)
+        ->where('channel_id', $smsChannelId)
+        ->where('status_id', $failedId)
+        ->pluck('household_id')->filter()->unique()
+        ->diff($sentHouseholdIds)->values()->all();
+    // Sample for #47: ['HH-2026-0001', 'HH-2026-0002', 'HH-2026-0003', 'HH-2026-0004', 'HH-2026-0005']
+
+    // 3. Delete stale 'failed' rows for these households so failed counts stay 5 (not 10, 15, ...)
+    NotificationLog::where('notification_id', $notification->notif_id)
+        ->where('channel_id', $smsChannelId)
+        ->where('status_id', $failedId)
+        ->whereIn('household_id', $failedHouseholdIds)
+        ->delete();
+
+    // 4. Re-dispatch SMS to ONLY $failedHouseholdIds
+    $smsStats       = $this->dispatchSms($notification, $failedHouseholdIds);
+    $nextRetryCount = ((int) ($notification->retry_count ?? 0)) + 1; // 0 + 1 = 1
+
+    // 5. Persist updated retry_count, status, and sms_delivery
+    $notification->update([
+        'status'            => $finalStatus,    // 'failed' if still offline, 'pending' if queued on phone
+        'retry_count'       => $nextRetryCount, // 1 (next click becomes 2, then 3...)
+        'last_sent_at'      => now(),
+        'feed_payload_json' => $feedPayload,
+    ]);
+}
+```
+
+**Sample Outcome A (Phone Still Offline):**
+- `retry_count` increments **`0` → `1`**
+- `notification_logs` still has exactly **5** `failed` rows (not 10!)
+- JSON response:
+  ```json
+  {
+    "message": "Retry #1 failed: SMS gateway is unreachable. Make sure the SMS Gateway server is online.",
+    "notif_id": 47,
+    "status": "failed",
+    "retry_count": 1
+  }
+  ```
+- UI shows red toast `"Retry #1 Failed"` and the **`Retries`** badge turns amber **`1`**.
+
+**Sample Outcome B (Phone Back Online):**
+- `retry_count` increments **`1` → `2`**
+- Phone accepts the batch and delivers to all 5 households → `failed_count = 0` → Alert leaves **Failed Alerts** and moves into **Delivered Alerts**!
+
+---
+
+## 1.4 Walkthrough 1C: How the 3 Tabs Filter & Count (`NotificationController.php`)
+
+**File:** `EvaTrack/app/Domains/Notifications/Controllers/NotificationController.php`
+```php
+protected function tabCounts(mixed $eventId = null): array
+{
+    $base = fn () => Notification::query()
+        ->when($eventId, fn ($q) => $q->where('evacuation_event_id', $eventId));
+
+    // Tab 1: All Dispatches -> 16
+    $allTotal = $base()->count();
+
+    // Tab 3: Failed Alerts -> status='failed' OR has >= 1 failed SMS log -> 2
+    $failedTotal = $base()->where(function ($q) {
+        $q->where('status', 'failed')
+          ->orWhereHas('logs', fn ($lq) => $lq
+              ->whereHas('channel', fn ($cq) => $cq->where('channel_key', 'sms'))
+              ->whereHas('status', fn ($sq) => $sq->where('status_key', 'failed'))
+          );
+    })->count();
+
+    // Tab 2: Delivered Alerts -> status='sent' AND 0 failed AND 0 pending SMS logs -> 14
+    $deliveredTotal = $base()
+        ->where('status', 'sent')
+        ->whereDoesntHave('logs', fn ($lq) => $lq
+            ->whereHas('channel', fn ($cq) => $cq->where('channel_key', 'sms'))
+            ->whereHas('status', fn ($sq) => $sq->whereIn('status_key', ['failed', 'pending']))
+        )
+        ->count();
+
+    return [
+        'all_total'       => $allTotal,       // 16
+        'delivered_total' => $deliveredTotal, // 14
+        'failed_total'    => $failedTotal,    // 2
+    ];
+}
+```
+
+---
+
+## 1.5 TextBee Removal Summary
+
+| File | Before | After |
+| :--- | :--- | :--- |
+| `RepositoryServiceProvider.php` | Switched between `SmsGateService` and `TextBeeService` | `$this->app->bind(SmsGatewayInterface::class, SmsGateService::class);` |
+| `AssignCenterAction.php` | Injected `TextBeeService` | Injects `SmsGatewayInterface` |
+| `BroadcastMetricsCalculator.php` | Checked `services.sms.driver` for `'SMS (TextBee)'` | Always `'SMS (SMS Gateway)'` |
+| `config/services.php` | Had `'textbee' => [...]` and default `'textbee'` | Removed `'textbee'`; default `'smsgate'` |
+| Deleted files | `TextBeeService.php`, `TestTextBee.php` | Deleted |
+
+---
+
+# PART 2: Webhooks, Pending-First Status, Partial Failure (`4 Delivered, 1 Failed`) & Bell Alerts
+
+## 2.1 Why Part 2 Was Needed
+
+In Part 1, when your phone's Local Server accepted a batch of 5 numbers (`HTTP 202`), EvaTrack didn't know yet whether each individual SIM SMS succeeded or failed at the carrier level — so:
+1. All 5 numbers were prematurely marked `sent` (`Delivered`), creating false confidence while the phone was still transmitting for 1–2 minutes.
+2. If **4 valid numbers** (`09553710861`, `09171234502`, `09171234503`, `09171234504`) succeeded and **1 invalid number** (`99363488084`) failed at the carrier (`RESULT_RIL_MODEM_ERR`), EvaTrack had no way to know which 1 household failed.
+
+Part 2 solves this with **5 connected pieces**:
+1. **Pending-first queuing** (`status = 'pending'` until confirmed)
+2. **Real-time webhook receiver** (`POST /api/webhooks/sms-gateway`)
+3. **Fallback gateway sync** (`GET /message/{id}`)
+4. **Silent 5-second auto-polling** on both the main table and Alert Details drawer
+5. **In-app Bell Notification** (`user_notifications`) with one-click deep-link to the failed alert
+
+---
+
+## 2.2 Complete Walkthrough 2: Real 5-Household Partial Failure (`4 Delivered, 1 Failed`)
+
+Using real sample data (`notif_id = 49`, message `"21"`, gateway `messageId = "wsOw1twJNxzx5gXhCAXZJ"`):
+- `HH-2026-0001` (`09553710861`) → valid PH number
+- `HH-2026-0002` (`09171234502`) → valid PH number
+- `HH-2026-0003` (`09171234503`) → valid PH number
+- `HH-2026-0004` (`09171234504`) → valid PH number
+- `HH-2026-0005` (`99363488084`) → invalid/foreign number (SIM rejects after ~2 min)
+
+---
+
+### Step 1 — Phone Accepts Batch → EvaTrack Marks Alert as `pending` (`Sending...`), NOT `Delivered`
+
+1. `SmsGateService::send()` posts to `http://100.90.122.73:3000/message` and receives:
+   ```json
+   {
+     "id": "wsOw1twJNxzx5gXhCAXZJ",
+     "state": "Pending"
+   }
+   ```
+2. **`NotificationService::dispatchSms()`** sees `$isQueued = true` (has `message_id`) and inserts **5 rows** into `notification_logs` with **`status_id = 3 (pending)`** and **`external_message_id = 'wsOw1twJNxzx5gXhCAXZJ'`**.
+3. **`NotificationService::sendToChannels()`** updates `notifications`:
+   ```json
+   {
+     "notif_id": 49,
+     "status": "pending",
+     "retry_count": 0,
+     "sms_delivery": {
+       "manual_retries": 0,
+       "sent_count": 0,
+       "pending_count": 5,
+       "failed_count": 0,
+       "last_error": null
+     }
+   }
+   ```
+4. **Frontend (`EvacuationAlerts.jsx`):**
+   - Shows toast `"Alert Queued (Sending)"` (NOT `"Alert Sent"`).
+   - Row renders spinning blue **`Sending...`** + `0/5 confirmed`.
+   - `hasPendingAlerts === true` automatically starts **silent 5-second background polling** (`silent = true` → no loading skeleton flicker!):
+     ```jsx
+     useEffect(() => {
+         if (!hasPendingAlerts) return undefined;
+         const timer = setInterval(() => {
+             fetchAlerts(pagination.current_page || 1, false, activeTab, true);
+         }, 5000);
+         return () => clearInterval(timer);
+     }, [hasPendingAlerts, pagination.current_page, activeTab, selectedEvent]);
+     ```
+   - `Delivered Alerts` tab **excludes** `#49` while it is `pending`.
+
+---
+
+### Step 2 — 4 Valid Numbers Deliver (`sms:delivered` Webhooks Arrive)
+
+Your phone sends 4 HTTPS `POST` callbacks to `https://laptop-i5c516mh.tail1e9a11.ts.net:8443/api/webhooks/sms-gateway`:
+
+**Sample Incoming Webhook Payload #1:**
+```json
+{
+  "deviceId": "ffffffff81951cfb0000019cd7fed15d",
+  "event": "sms:delivered",
+  "payload": {
+    "messageId": "wsOw1twJNxzx5gXhCAXZJ",
+    "recipient": "+639553710861",
+    "simNumber": 2,
+    "deliveredAt": "2026-12-16T12:41:28+08:00"
+  }
+}
+```
+
+**Inside `SmsGatewayWebhookController::handle()`:**
+1. Optional HMAC check (`X-Signature` vs `hash_hmac('sha256', $rawBody . $timestamp, $secret)` if `SMS_GATEWAY_WEBHOOK_SECRET` is set).
+2. **`findMatchingLog()`** converts `+639553710861` via `PhoneNumber::variants()`:
+   ```php
+   PhoneNumber::variants('+639553710861');
+   // Returns: ["+639553710861", "639553710861", "09553710861", "9553710861"]
+   ```
+   Matches `households.contact_number = '09553710861'` → `HH-2026-0001`!
+3. Finds the exact row where `external_message_id = 'wsOw1twJNxzx5gXhCAXZJ'` AND `household_id = 'HH-2026-0001'` → updates **ONLY `LOG #387`** to `status_id = 6 (delivered)`.
+4. After all 4 valid numbers deliver, **`recalculateNotificationSummary()`** computes:
+   - `sent_count = 4`, **`pending_count = 1`** (`HH-2026-0005` still waiting!), `failed_count = 0`.
+   - Because `pending_count > 0`, `notifications.status` **STAYS `'pending'`**!
+   - On the next 5-second poll, the UI shows spinning blue **`Sending... (4/5 confirmed)`** — still zero false `"Delivered"`!
+
+---
+
+### Step 3 — 5th Number (`99363488084`) Fails on SIM (`sms:failed` Webhook Arrives)
+
+Android's SIM modem rejects `+99363488084` and fires:
+
+**Sample Incoming `sms:failed` Webhook Payload:**
+```json
+{
+  "deviceId": "ffffffff81951cfb0000019cd7fed15d",
+  "event": "sms:failed",
+  "payload": {
+    "messageId": "wsOw1twJNxzx5gXhCAXZJ",
+    "recipient": "+99363488084",
+    "simNumber": 2,
+    "reason": "Send result: RESULT_RIL_MODEM_ERR (The vendor RIL received an unexpected or incorrect response)",
+    "failedAt": "2026-12-16T12:43:45+08:00"
+  }
+}
+```
+
+**What `SmsGatewayWebhookController` Does Step-by-Step:**
+1. `PhoneNumber::variants('+99363488084')` → `["+99363488084", "99363488084"]` → matches **`HH-2026-0005`** (`LOG #391`).
+2. Updates **ONLY `LOG #391`** to `status_id = 2 (failed)`, `sent_at = NULL`.
+3. `SmsGateService::formatFriendlyError("Send result: RESULT_RIL_MODEM_ERR ...")` returns:
+   > **`"Carrier/SIM rejected the SMS (invalid recipient number or unsupported network)."`**
+4. `recalculateNotificationSummary()` tallies the 5 household logs:
+   - `sent_count = 4` (`HH-0001`–`0004` are `delivered`), `pending_count = 0`, `failed_count = 1` (`HH-0005` is `failed`).
+   - Since `pending_count === 0` and `sent_count > 0`, sets `notifications.status = 'sent'` and saves:
+     ```json
+     "sms_delivery": {
+       "manual_retries": 0,
+       "sent_count": 4,
+       "pending_count": 0,
+       "failed_count": 1,
+       "last_error": "Carrier/SIM rejected the SMS (invalid recipient number or unsupported network).",
+       "failed_at": "2026-12-16T04:43:45+00:00",
+       "last_webhook_event": "sms:failed",
+       "webhook_updated_at": "2026-12-16T04:43:45+00:00"
+     }
+     ```
+5. Calls **`NotificationService::notifySenderOfSmsFailure($notification, 1, 5, $friendlyError)`** → inserts **1** unread row into `user_notifications`:
+   ```json
+   {
+     "user_id": "USR-2026-0001",
+     "type": "sms_delivery_failed",
+     "title": "SMS Broadcast Partially Failed",
+     "message": "\"21\" — 1 of 5 household SMS failed. Carrier/SIM rejected the SMS (invalid recipient number or unsupported network).",
+     "data": { "notif_id": 49, "failed_count": 1, "total_count": 5, "retry_count": 0 }
+   }
    ```
 
-3. **4-State Delivery Status Cell:**
-   - **`Sending...`** (`status === 'pending'`): Spinning blue `RefreshCw` + live progress (`4/5 confirmed · 1 failed`)
-   - **`Delivered`** (`status === 'sent'` and `failed === 0`): Green `CheckCircle2`
-   - **`Partially Delivered`** (`status === 'sent'` and `failed > 0`): Amber `AlertTriangle` + `4/5 sent · 1 failed` + readable error tooltip
-   - **`Failed`** (`status === 'failed'`): Red `XCircle` + `Failed (5 failed)` + truncated human-friendly error
-
-4. **Dedicated `Retries` Column & Clean `...` Actions Menu:**
-   - Displays `alert.retry_count ?? 0` (neutral slate at `0`, highlighted amber when `> 0`).
-   - **`Retry Failed SMS`** is placed cleanly inside the `...` `RowMenu` (no duplicate inline button).
-
-5. **Deep-Linking from Bell Notifications & Accurate Post-Send Feedback:**
-   - Reads `?tab=failed&notif=<id>` via `useSearchParams()` to open the **Failed Alerts** tab and the exact alert drawer automatically.
-   - `CreateAlertForm.jsx` passes `results` to `onSent(results)`: shows `'Alert Queued (Sending)'` for `pending`, `'SMS Delivery Failed'` + switches to **Failed Alerts** for `failed`, or `'Alert Sent'` for immediate `sent`.
+**What Happens Automatically on the Frontend (Zero Manual Refresh):**
+- Within 5 seconds, `EvacuationAlerts.jsx` auto-poll receives the updated row:
+  - Row flips from spinning blue `Sending...` → amber **`⚠ Partially Delivered`** with **`4/5 sent · 1 failed`**!
+  - `Failed Alerts` tab badge increments (`2 → 3`).
+  - Auto-polling stops automatically because `hasPendingAlerts` is now `false`.
+- `AlertDetailModal.jsx` shows:
+  - Amber **`PARTIALLY DELIVERED`** header badge
+  - Red **SMS Delivery Failed** card (`Retries: 0`, `"Failed to deliver SMS to 1 recipient."`, friendly error, **Retry SMS Delivery** button)
+  - Delivery Logs: **4 green `DELIVERED`** (`HH-2026-0001`–`0004`) + **1 red `FAILED`** (`HH-2026-0005`) + amber 80% progress bar!
+- `NotificationBell.jsx` lights up with a red unread badge — clicking the notification jumps straight to `/evacuation-alerts?tab=failed&notif=49`, opening **Failed Alerts** and Notification `#49`'s detail drawer!
 
 ---
 
-### 5.3 Alert Details Drawer (`AlertDetailModal.jsx`)
+### Step 4 — Fallback Status Sync (If a Webhook Is Ever Dropped)
 
-**File:** `src/components/alerts/AlertDetailModal.jsx`
+If the phone temporarily sleeps or loses Tailscale while sending, EvaTrack still recovers the exact statuses automatically via **`SmsGateService::getMessageStatus()`** + **`NotificationService::syncSmsDeliveryStatus()`** (triggered on `GET /api/notifications/{id}`, `GET /api/notifications`, and `GET /api/notifications/failed` for the last 3 in-flight SMS alerts):
 
-- **5-Second Auto-Polling:** React Query `refetchInterval` refreshes every `5000ms` while `alert.status === 'pending'` or any SMS log is `pending` / `sent`, stopping automatically once finalized.
-- **Accurate Log Counters (`logStats`):** Separates `sent` (`sent` + `delivered`), `pending`, and `failed` so `pending` rows are never counted as failures.
-- **3-State Header Badge:** Displays green `Delivered`, amber `Partially Delivered`, blue `Sending...`, or red `Failed`.
-- **SMS Delivery Failed Callout:** Shows `Retries: N`, failed recipient count, friendly error message, and a one-click **`Retry SMS Delivery`** button.
-- **Per-Household Log Rows:** Renders green `SENT` / `DELIVERED`, spinning blue `SENDING`, or red `FAILED` pills per household (`HH-2026-0001` ... `HH-2026-0005`).
-
----
-
-### 5.4 Bell Notification Integration (`NotificationBell.jsx`)
-
-**File:** `src/components/notifications/NotificationBell.jsx`
-
-```jsx
-// Click routing inside handleNotificationClick():
-if (notif.type === 'sms_delivery_failed' || notif.data?.notif_id) {
-    const notifParam = notif.data?.notif_id ? `&notif=${encodeURIComponent(notif.data.notif_id)}` : '';
-    navigate(`/evacuation-alerts?tab=failed${notifParam}`);
+**Sample Real JSON Returned by `GET http://100.90.122.73:3000/message/MmkET3CZN9KuJOPaD1Wpk`:**
+```json
+{
+  "id": "MmkET3CZN9KuJOPaD1Wpk",
+  "state": "Sent",
+  "recipients": [
+    { "phoneNumber": "+639171234502", "state": "Delivered" },
+    { "phoneNumber": "+639171234503", "state": "Delivered" },
+    { "phoneNumber": "+639171234504", "state": "Delivered" },
+    { "phoneNumber": "+639553710861", "state": "Delivered" },
+    {
+      "phoneNumber": "+99363488084",
+      "state": "Failed",
+      "error": "Send result: RESULT_RIL_MODEM_ERR (The vendor RIL received an unexpected or incorrect response)"
+    }
+  ]
 }
-
-// Icon mapping inside getIconForType():
-case 'sms_delivery_failed':
-case 'center_issue_created':
-    return (
-        <div className="w-8 h-8 rounded-full bg-rose-100 dark:bg-rose-900/40 text-rose-600 dark:text-rose-400 flex items-center justify-center flex-shrink-0">
-            <AlertTriangle size={16} />
-        </div>
-    );
 ```
+`syncSmsDeliveryStatus()` maps each recipient back to its `NotificationLog` via `PhoneNumber::variants()`, updates `delivered`/`failed`, translates `RESULT_RIL_MODEM_ERR`, recalculates `sms_delivery`, and creates the bell alert if any household newly failed.
 
 ---
 
-## 6. Live Phone Setup & Verification (Local Server + Tailscale)
+### Step 5 — Targeted Retry of ONLY the 1 Failed Household (`HH-2026-0005`)
 
-### 6.1 `.env` Configuration (Static Tailscale Phone IP)
-```env
-SMS_DRIVER=smsgate
-SMS_GATEWAY_BASE_URL=http://<phone-tailscale-ip>:3000
-SMS_GATEWAY_MESSAGE_PATH=/message
-SMS_GATEWAY_USERNAME=sms
-SMS_GATEWAY_PASSWORD=<local_server_password>
-SMS_GATEWAY_SIM_NUMBER=2
-```
+1. Admin updates `HH-2026-0005`'s phone number to a valid PH number (e.g. `09171234505`) and clicks **Retry SMS Delivery** (or `...` → **Retry Failed SMS**).
+2. `NotificationService::retryFailedSms()` computes:
+   - `$sentHouseholdIds = ['HH-2026-0001', 'HH-2026-0002', 'HH-2026-0003', 'HH-2026-0004']` *(skipped!)*
+   - `$failedHouseholdIds = ['HH-2026-0005']` *(ONLY this 1 household!)*
+3. Deletes stale failed `LOG #391`, sends **1** SMS to `+639171234505`, inserts new `pending` log (`external_message_id = 'queue-retry-2'`), increments `retry_count` **`0` → `1`**, and sets `status = 'pending'` (`sent_count = 4, pending_count = 1, failed_count = 0`).
+4. Phone sends `sms:delivered` webhook for `+639171234505` (`queue-retry-2`):
+   - `LOG` updates to `delivered (6)`
+   - `sent_count = 5, pending_count = 0, failed_count = 0`, `last_error = null`, `status = 'sent'`
+   - Notification `#49` automatically flips to green **`✓ Delivered`**, disappears from **Failed Alerts**, and moves into **Delivered Alerts** with **`Retries: 1`**!
 
-### 6.2 Start Server, Expose HTTPS & Register Webhooks
+---
+
+## 2.3 Webhook Registration & Live Phone Setup Commands
+
+**File:** `EvaTrack/app/Console/Commands/RegisterSmsGateWebhooks.php`
+
 ```powershell
-# 1. Clear config & start Laravel on all interfaces
+# 1. Configure .env with phone's permanent Tailscale IP (http://100.90.122.73:3000) & clear config
 cd C:\CAPSTONE\EvaTrack
 php artisan config:clear
 php artisan serve --host=0.0.0.0 --port=9000
 
-# 2. Expose HTTPS endpoint over Tailscale (Android SMS Gateway requires https://)
+# 2. Expose HTTPS webhook endpoint via Tailscale Serve (sms-gate.app requires https://)
 tailscale serve --bg --https=8443 http://127.0.0.1:9000
 tailscale serve status
 
-# 3. Register the 3 webhooks on the phone
-php artisan smsgate:register-webhooks https://<your-pc>.<your-tailnet>.ts.net:8443/api/webhooks/sms-gateway
+# 3. Register the 3 webhooks on the phone (sms:sent, sms:delivered, sms:failed)
+php artisan smsgate:register-webhooks https://laptop-i5c516mh.tail1e9a11.ts.net:8443/api/webhooks/sms-gateway
 php artisan smsgate:register-webhooks --list
 ```
 
-*(On Vivo / Android phones, set **Settings → Apps → SMS Gateway → Battery → Unrestricted** so the OS does not sleep Local Server in the background.)*
-
-### 6.3 Verified Test Matrix
-- **Total Failure (Phone Local Server OFF):** Broadcast fails immediately → `status = 'failed'`, `retry_count = 0`, friendly error `"SMS gateway is unreachable..."`, bell alert created, alert enters **Failed Alerts**. Turning Local Server ON and clicking **`...` → Retry Failed SMS** increments `retry_count` to `1`, queues as `Sending...`, and flips to `Delivered` once confirmed.
-- **Partial Failure (4 Valid PH Numbers + 1 Invalid Number e.g. `99363488084`):**
-  1. Initial broadcast starts as **`Sending... (0/5 confirmed)`** (zero false `Delivered`).
-  2. Valid 4 numbers confirm `DELIVERED` → row stays **`Sending... (4/5 confirmed)`**.
-  3. Invalid 5th number fails (`RESULT_RIL_MODEM_ERR`) → row auto-flips to amber **`Partially Delivered (4/5 sent · 1 failed)`** (`Carrier/SIM rejected the SMS...`), enters **Failed Alerts**, and lights up the top-right **Notification Bell**.
-  4. Fixing the 5th number and clicking **Retry Failed SMS** resends **only** to that 1 household, increments `Retries` from `0 → 1`, and once confirmed moves the alert cleanly into **Delivered Alerts**.
-- **Production Frontend Build:** `npm run build` (`vite build`) passed cleanly with zero errors.
+*(On Vivo / Android devices, set **Settings → Apps → SMS Gateway → Battery → Unrestricted** so the OS keeps Local Server alive in the background.)*
