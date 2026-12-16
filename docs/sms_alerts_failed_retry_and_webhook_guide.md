@@ -16,7 +16,10 @@ This document explains every backend, database, and frontend change made for the
 | **Fallback Status Sync** | Added `SmsGateService::getMessageStatus()` + `NotificationService::syncSmsDeliveryStatus()` called automatically when viewing alerts or refreshing tabs. | Guarantees per-household `DELIVERED` / `FAILED` statuses stay accurate even if a webhook is dropped during a brief phone sleep or network switch. |
 | **Targeted Manual Retry** | `NotificationService::retryFailedSms()` skips households already marked `sent` or `delivered`, replaces stale failed log rows, and resends **only** to failed household(s). | Prevents spamming residents who already received the alert and keeps failed recipient counts exact (`5 failed`, not `10`/`15`). |
 | **3-Tab Alerts Workspace** | Added **All Dispatches**, **Delivered Alerts**, and **Failed Alerts** tabs with synced `all_total`, `delivered_total`, and `failed_total` count badges. | Lets admins quickly filter fully delivered alerts vs. alerts requiring retry attention. |
-| **3-State Status & Retries UI** | Added green **`Delivered`**, amber **`Partially Delivered`** (`4/5 sent · 1 failed`), and red **`Failed`** states; added **`Retries`** column (`0`, `1`, `2`...); placed **`Retry Failed SMS`** inside the `...` row actions menu; added 5-second auto-polling in Alert Details while SMS is in-flight. | Removes contradictory "Delivered + 1 failed" wording and updates statuses live as the phone finishes sending. |
+| **Zero False "Delivered" State (Pending-First)** | When Android SMS Gateway accepts a batch (`HTTP 202` + `messageId`), EvaTrack saves `notifications.status = 'pending'` and `notification_logs` as `pending` (`Sending...`) until webhooks or status sync confirm every household. | Prevents showing a misleading green `Delivered` badge during the 1–2 minute SIM transmission window. |
+| **Silent Auto-Polling on Table** | `EvacuationAlerts.jsx` silently re-fetches every **5 seconds** while any alert on screen is still `pending`, stopping automatically once all alerts settle. | Rows flip live from `Sending...` → `Delivered` / `Partially Delivered` / `Failed` and tab badges update automatically without manual refresh. |
+| **In-App Bell Failure Alerts** | `NotificationService::notifySenderOfSmsFailure()` creates a deduplicated `user_notifications` entry (`type = 'sms_delivery_failed'`) whenever an SMS fails; clicking it in `NotificationBell.jsx` jumps straight to `/evacuation-alerts?tab=failed&notif=<id>`. | Notifies the admin immediately via the top-right bell even if they navigated away from the SMS & Push page. |
+| **3-State Status & Retries UI** | Added blue **`Sending...`** (`X/5 confirmed`), green **`Delivered`**, amber **`Partially Delivered`** (`4/5 sent · 1 failed`), and red **`Failed`** states; added **`Retries`** column (`0`, `1`, `2`...); placed **`Retry Failed SMS`** inside the `...` row actions menu; added 5-second auto-polling in Alert Details while SMS is in-flight. | Removes contradictory "Delivered + 1 failed" wording and updates statuses live as the phone finishes sending. |
 
 ---
 
@@ -33,20 +36,20 @@ flowchart TD
     F --> G["Set notifications.status = 'failed', retry_count = 0, save friendly last_error"]
     G --> H["UI shows error toast & switches to Failed Alerts tab"]
 
-    E -->|Gateway Accepts Batch (HTTP 202 + messageId)| I["Log batch households as 'sent' with external_message_id"]
-    I --> J["Phone SIM sends SMS to each household"]
+    E -->|Gateway Accepts Batch (HTTP 202 + messageId)| I["Log batch households as 'pending' & alert status = 'pending' (Sending...)"]
+    I --> J["Phone SIM sends SMS to each household (UI auto-polls every 5s)"]
 
-    J --> K1["Webhook: sms:delivered (4 valid numbers)"]
+    J --> K1["Webhook: sms:delivered (4 valid numbers -> still Sending 4/5)"]
     J --> K2["Webhook: sms:failed (1 invalid number, e.g. RESULT_RIL_MODEM_ERR)"]
-    J -.->|Backup if webhook missed| K3["Fallback Sync: GET /message/{id} on Alert View / Refresh"]
+    J -.->|Backup if webhook missed| K3["Fallback Sync: GET /message/{id} on Alert View / Poll"]
 
     K1 --> L["SmsGatewayWebhookController updates ONLY matched household log -> 'delivered'"]
-    K2 --> M["SmsGatewayWebhookController updates ONLY matched household log -> 'failed'"]
+    K2 --> M["SmsGatewayWebhookController updates ONLY matched household log -> 'failed' & sends Bell Alert"]
     K3 --> M
 
-    L --> N["Recalculate sms_delivery (sent_count=4, failed_count=1)"]
+    L --> N["Recalculate sms_delivery (sent_count=4, pending_count=0, failed_count=1)"]
     M --> N
-    N --> O["Alert shows Amber 'Partially Delivered (4/5 sent · 1 failed)' & enters Failed Alerts tab"]
+    N --> O["Table auto-updates to Amber 'Partially Delivered (4/5 sent · 1 failed)' & Bell lights up"]
 
     O --> P["Admin clicks '...' -> Retry Failed SMS (or Retry in Detail Panel)"]
     P --> Q["POST /api/notifications/{id}/retry"]
@@ -197,12 +200,14 @@ php artisan smsgate:register-webhooks --clear
 
 - **3 Workspace Tabs (`WorkspaceTabs`):**
   1. **All Dispatches** (`allTotal`)
-  2. **Delivered Alerts** (`deliveredTotal` — emerald count badge)
+  2. **Delivered Alerts** (`deliveredTotal` — emerald count badge; excludes `pending` and `failed` SMS alerts)
   3. **Failed Alerts** (`failedTotal` — rose count badge when `> 0`)
-- **3-State Delivery Status Column:**
-  - **Delivered (green):** `status === 'sent'` and `failed === 0`
+- **4-State Delivery Status Column:**
+  - **Sending... (blue, spinning):** `status === 'pending'`, showing live progress (`0/5 confirmed`, `4/5 confirmed · 1 failed`) while silently auto-polling every 5 seconds
+  - **Delivered (green):** `status === 'sent'` and `failed === 0` and `pending === 0`
   - **Partially Delivered (amber):** `status === 'sent'` and `failed > 0`, showing `4/5 sent · 1 failed` with readable error tooltip
   - **Failed (red):** `status === 'failed'`, showing `Failed (5 failed)` + truncated human-friendly error reason
+- **Bell Notification Deep-Link (`NotificationBell.jsx` + `EvacuationAlerts.jsx`):** Clicking an **`SMS Broadcast Failed`** / **`SMS Broadcast Partially Failed`** bell notification navigates straight to `/evacuation-alerts?tab=failed&notif=<id>`, automatically switching to **Failed Alerts** and opening that alert's detail panel.
 - **`Retries` Column:** Displays `alert.retry_count ?? 0` (neutral slate at `0`, highlighted amber when `> 0`), incrementing `0` → `1` → `2`... each time Retry is triggered.
 - **Clean Actions Menu (`...`):** Removed duplicate inline Retry button; **`Retry Failed SMS`** lives cleanly inside the `...` ellipsis `RowMenu` for any failed or partially delivered alert.
 - **Post-Send Feedback (`CreateAlertForm.jsx` + `EvacuationAlerts.jsx`):** `CreateAlertForm` passes `results` to `onSent(results)`. If an SMS broadcast fails immediately, EvaTrack shows a red **"SMS Delivery Failed"** alert with the readable error and switches to the **Failed Alerts** tab.

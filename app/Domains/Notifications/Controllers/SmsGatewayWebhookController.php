@@ -7,6 +7,7 @@ use App\Domains\Notifications\Models\Notification;
 use App\Domains\Notifications\Models\NotificationChannel;
 use App\Domains\Notifications\Models\NotificationLog;
 use App\Domains\Notifications\Models\NotificationStatus;
+use App\Domains\Notifications\Services\NotificationService;
 use App\Domains\Notifications\Services\SmsGateService;
 use App\Http\Controllers\Controller;
 use App\Support\PhoneNumber;
@@ -172,7 +173,8 @@ class SmsGatewayWebhookController extends Controller
         $sentIds = NotificationStatus::whereIn('status_key', ['sent', 'delivered'])
             ->pluck('status_id')
             ->all();
-        $failedId = $this->statusId('failed');
+        $pendingId = $this->statusId('pending');
+        $failedId  = $this->statusId('failed');
 
         $smsLogs = NotificationLog::where('notification_id', $notification->notif_id)
             ->where('channel_id', $smsChannelId)
@@ -182,14 +184,17 @@ class SmsGatewayWebhookController extends Controller
         // Keep latest log status per household
         $latestByHousehold = [];
         foreach ($smsLogs as $entry) {
-            $latestByHousehold[$entry->household_id] = $entry->status_id;
+            $latestByHousehold[$entry->household_id] = (int) $entry->status_id;
         }
 
-        $sentCount   = 0;
-        $failedCount = 0;
+        $sentCount    = 0;
+        $pendingCount = 0;
+        $failedCount  = 0;
         foreach ($latestByHousehold as $stId) {
             if (in_array($stId, $sentIds, true)) {
                 $sentCount++;
+            } elseif ($stId === $pendingId) {
+                $pendingCount++;
             } elseif ($stId === $failedId) {
                 $failedCount++;
             }
@@ -210,6 +215,7 @@ class SmsGatewayWebhookController extends Controller
         $feedPayload['sms_delivery'] = array_merge($existing, [
             'manual_retries'     => (int) ($notification->retry_count ?? $existing['manual_retries'] ?? 0),
             'sent_count'         => $sentCount,
+            'pending_count'      => $pendingCount,
             'failed_count'       => $failedCount,
             'last_error'         => $friendlyError,
             'failed_at'          => $failedCount > 0 ? ($existing['failed_at'] ?? now()->toIso8601String()) : null,
@@ -217,8 +223,11 @@ class SmsGatewayWebhookController extends Controller
             'webhook_updated_at' => now()->toIso8601String(),
         ]);
 
+        // Keep alert 'pending' while any household is still awaiting carrier confirmation
         $finalStatus = $notification->status;
-        if ($failedCount > 0 && $sentCount === 0) {
+        if ($pendingCount > 0) {
+            $finalStatus = 'pending';
+        } elseif ($failedCount > 0 && $sentCount === 0) {
             $finalStatus = 'failed';
         } elseif ($sentCount > 0) {
             // Partial delivery (e.g. 4 sent, 1 failed) or full delivery -> status 'sent';
@@ -230,6 +239,15 @@ class SmsGatewayWebhookController extends Controller
             'status'            => $finalStatus,
             'feed_payload_json' => $feedPayload,
         ]);
+
+        if ($event === 'sms:failed' && $failedCount > 0) {
+            NotificationService::notifySenderOfSmsFailure(
+                $notification,
+                $failedCount,
+                max(1, $sentCount + $pendingCount + $failedCount),
+                $friendlyError
+            );
+        }
     }
 
     protected function channelId(string $key): int

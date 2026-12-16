@@ -59,6 +59,7 @@ class NotificationController extends Controller
         $smsError = $notification->sms_delivery['last_error'] ?? null;
         $message = match ($notification->status) {
             'scheduled' => 'Alert scheduled successfully.',
+            'pending'   => 'SMS alert queued on gateway. Tracking live per-household delivery...',
             'failed'    => $smsError
                 ? "SMS delivery failed: {$smsError}"
                 : 'SMS alert failed and has been moved to Failed Alerts.',
@@ -90,8 +91,9 @@ class NotificationController extends Controller
         $query = Notification::with(['sender', 'event', 'center'])
             ->withCount([
                 'recipients',
-                'logs as failed_logs_count' => fn ($q) => $q->whereHas('status', fn ($sq) => $sq->where('status_key', 'failed')),
-                'logs as sent_logs_count'   => fn ($q) => $q->whereHas('status', fn ($sq) => $sq->whereIn('status_key', ['sent', 'delivered'])),
+                'logs as failed_logs_count'  => fn ($q) => $q->whereHas('status', fn ($sq) => $sq->where('status_key', 'failed')),
+                'logs as pending_logs_count' => fn ($q) => $q->whereHas('status', fn ($sq) => $sq->where('status_key', 'pending')),
+                'logs as sent_logs_count'    => fn ($q) => $q->whereHas('status', fn ($sq) => $sq->whereIn('status_key', ['sent', 'delivered'])),
             ])
             ->orderByDesc('created_at');
 
@@ -111,7 +113,7 @@ class NotificationController extends Controller
             $query->where('status', 'sent')
                 ->whereDoesntHave('logs', function ($lq) {
                     $lq->whereHas('channel', fn ($cq) => $cq->where('channel_key', 'sms'))
-                       ->whereHas('status', fn ($sq) => $sq->where('status_key', 'failed'));
+                       ->whereHas('status', fn ($sq) => $sq->whereIn('status_key', ['failed', 'pending']));
                 });
         }
 
@@ -135,8 +137,9 @@ class NotificationController extends Controller
         $query = Notification::with(['sender', 'event', 'center'])
             ->withCount([
                 'recipients',
-                'logs as failed_logs_count' => fn ($q) => $q->whereHas('status', fn ($sq) => $sq->where('status_key', 'failed')),
-                'logs as sent_logs_count'   => fn ($q) => $q->whereHas('status', fn ($sq) => $sq->whereIn('status_key', ['sent', 'delivered'])),
+                'logs as failed_logs_count'  => fn ($q) => $q->whereHas('status', fn ($sq) => $sq->where('status_key', 'failed')),
+                'logs as pending_logs_count' => fn ($q) => $q->whereHas('status', fn ($sq) => $sq->where('status_key', 'pending')),
+                'logs as sent_logs_count'    => fn ($q) => $q->whereHas('status', fn ($sq) => $sq->whereIn('status_key', ['sent', 'delivered'])),
             ])
             ->where(function ($q) {
                 $q->where('status', 'failed')
@@ -183,7 +186,7 @@ class NotificationController extends Controller
             ->where('status', 'sent')
             ->whereDoesntHave('logs', function ($lq) {
                 $lq->whereHas('channel', fn ($cq) => $cq->where('channel_key', 'sms'))
-                   ->whereHas('status', fn ($sq) => $sq->where('status_key', 'failed'));
+                   ->whereHas('status', fn ($sq) => $sq->whereIn('status_key', ['failed', 'pending']));
             })
             ->count();
 
@@ -195,8 +198,8 @@ class NotificationController extends Controller
     }
 
     /**
-     * Sync up to 3 recent SMS notifications (last 30 mins) that still have logs in 'sent' state
-     * so newly failed recipients automatically surface in All Dispatches & Failed Alerts on refresh.
+     * Sync up to 3 recent SMS notifications (last 30 mins) that still have logs in 'pending' or 'sent' state
+     * so newly delivered or failed recipients automatically surface in All Dispatches, Delivered & Failed Alerts.
      */
     protected function syncRecentInFlightSms(): void
     {
@@ -207,7 +210,7 @@ class NotificationController extends Controller
                     $q->whereNotNull('external_message_id')
                       ->where('external_message_id', '!=', '')
                       ->whereHas('channel', fn ($cq) => $cq->where('channel_key', 'sms'))
-                      ->whereHas('status', fn ($sq) => $sq->where('status_key', 'sent'));
+                      ->whereHas('status', fn ($sq) => $sq->whereIn('status_key', ['pending', 'sent']));
                 })
                 ->orderByDesc('notif_id')
                 ->limit(3)
@@ -240,11 +243,13 @@ class NotificationController extends Controller
             $lastError = $result['notification']?->sms_delivery['last_error'] ?? null;
 
             return response()->json([
-                'message'      => $result['status'] === 'sent'
-                    ? "Retry #{$retryCount} succeeded! Failed SMS alert delivered."
-                    : ($lastError
+                'message'      => match ($result['status']) {
+                    'pending' => "Retry #{$retryCount} queued on SMS gateway. Waiting for carrier confirmation...",
+                    'sent'    => "Retry #{$retryCount} succeeded! Failed SMS alert delivered.",
+                    default   => $lastError
                         ? "Retry #{$retryCount} failed: {$lastError}"
-                        : "Retry #{$retryCount} failed. Alert remains marked as failed."),
+                        : "Retry #{$retryCount} failed. Alert remains marked as failed.",
+                },
                 'notif_id'     => $notification->notif_id,
                 'status'       => $result['status'],
                 'retry_count'  => $retryCount,
