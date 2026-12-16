@@ -5,6 +5,7 @@ namespace App\Domains\Notifications\Models;
 use App\Domains\Authentication\Models\User;
 use App\Domains\EvacuationEvents\Models\DisasterEvent;
 use App\Domains\EvacuationCenters\Models\EvacuationCenter;
+use App\Domains\Notifications\Services\SmsGateService;
 
 use Illuminate\Database\Eloquent\Model;
 
@@ -28,6 +29,7 @@ class Notification extends Model
         'last_sent_at',
         'channel',
         'status',
+        'retry_count',
         'target_filter',
         'feed_payload_json',
     ];
@@ -38,6 +40,7 @@ class Notification extends Model
         'recurrence_end_at' => 'datetime',
         'last_sent_at' => 'datetime',
         'created_at' => 'datetime',
+        'retry_count' => 'integer',
         'feed_payload_json' => 'array',
     ];
 
@@ -46,7 +49,21 @@ class Notification extends Model
         'recurrence_interval_minutes',
         'recurrence_interval_value',
         'recurrence_interval_unit',
+        'sms_delivery',
     ];
+
+    public function getSmsDeliveryAttribute()
+    {
+        $feed = $this->feed_payload_json;
+        if (is_string($feed)) {
+            $feed = json_decode($feed, true);
+        }
+        $delivery = is_array($feed['sms_delivery'] ?? null) ? $feed['sms_delivery'] : null;
+        if ($delivery && !empty($delivery['last_error'])) {
+            $delivery['last_error'] = SmsGateService::formatFriendlyError((string) $delivery['last_error']);
+        }
+        return $delivery;
+    }
 
     public function getRecurrenceTypeAttribute()
     {

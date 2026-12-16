@@ -56,13 +56,22 @@ class NotificationController extends Controller
 
         $notification = $this->service->dispatch($payload);
 
+        $smsError = $notification->sms_delivery['last_error'] ?? null;
+        $message = match ($notification->status) {
+            'scheduled' => 'Alert scheduled successfully.',
+            'failed'    => $smsError
+                ? "SMS delivery failed: {$smsError}"
+                : 'SMS alert failed and has been moved to Failed Alerts.',
+            default     => 'Alert sent successfully.',
+        };
+
         return response()->json([
-            'message'   => $notification->status === 'scheduled'
-                ? 'Alert scheduled successfully.'
-                : 'Alert sent successfully.',
-            'notif_id'  => $notification->notif_id,
-            'status'    => $notification->status,
+            'message'         => $message,
+            'notif_id'        => $notification->notif_id,
+            'status'          => $notification->status,
+            'retry_count'     => (int) ($notification->retry_count ?? 0),
             'recipient_count' => $notification->recipients()->count(),
+            'sms_delivery'    => $notification->sms_delivery,
         ], 201);
     }
 
@@ -76,17 +85,181 @@ class NotificationController extends Controller
     #[OA\Response(response: 401, description: 'Unauthenticated')]
     public function index(Request $request): JsonResponse
     {
+        $this->syncRecentInFlightSms();
+
         $query = Notification::with(['sender', 'event', 'center'])
-            ->withCount('recipients')
+            ->withCount([
+                'recipients',
+                'logs as failed_logs_count' => fn ($q) => $q->whereHas('status', fn ($sq) => $sq->where('status_key', 'failed')),
+                'logs as sent_logs_count'   => fn ($q) => $q->whereHas('status', fn ($sq) => $sq->whereIn('status_key', ['sent', 'delivered'])),
+            ])
             ->orderByDesc('created_at');
 
         if ($request->filled('event_id')) {
             $query->where('evacuation_event_id', $request->input('event_id'));
         }
 
-        $notifications = $query->paginate(20);
+        if ($request->input('status') === 'failed') {
+            $query->where(function ($q) {
+                $q->where('status', 'failed')
+                  ->orWhereHas('logs', function ($lq) {
+                      $lq->whereHas('channel', fn ($cq) => $cq->where('channel_key', 'sms'))
+                         ->whereHas('status', fn ($sq) => $sq->where('status_key', 'failed'));
+                  });
+            });
+        } elseif ($request->input('status') === 'delivered') {
+            $query->where('status', 'sent')
+                ->whereDoesntHave('logs', function ($lq) {
+                    $lq->whereHas('channel', fn ($cq) => $cq->where('channel_key', 'sms'))
+                       ->whereHas('status', fn ($sq) => $sq->where('status_key', 'failed'));
+                });
+        }
+
+        $counts = $this->tabCounts($request->filled('event_id') ? $request->input('event_id') : null);
+
+        $notifications = $query->paginate(20)->toArray();
+        $notifications['all_total']       = $counts['all_total'];
+        $notifications['delivered_total'] = $counts['delivered_total'];
+        $notifications['failed_total']    = $counts['failed_total'];
 
         return response()->json($notifications);
+    }
+
+    /**
+     * List all failed alerts (fully failed or partially delivered with failed SMS logs).
+     */
+    public function failed(Request $request): JsonResponse
+    {
+        $this->syncRecentInFlightSms();
+
+        $query = Notification::with(['sender', 'event', 'center'])
+            ->withCount([
+                'recipients',
+                'logs as failed_logs_count' => fn ($q) => $q->whereHas('status', fn ($sq) => $sq->where('status_key', 'failed')),
+                'logs as sent_logs_count'   => fn ($q) => $q->whereHas('status', fn ($sq) => $sq->whereIn('status_key', ['sent', 'delivered'])),
+            ])
+            ->where(function ($q) {
+                $q->where('status', 'failed')
+                  ->orWhereHas('logs', function ($lq) {
+                      $lq->whereHas('channel', fn ($cq) => $cq->where('channel_key', 'sms'))
+                         ->whereHas('status', fn ($sq) => $sq->where('status_key', 'failed'));
+                  });
+            })
+            ->orderByDesc('created_at');
+
+        if ($request->filled('event_id')) {
+            $query->where('evacuation_event_id', $request->input('event_id'));
+        }
+
+        $counts = $this->tabCounts($request->filled('event_id') ? $request->input('event_id') : null);
+        $failedAlerts = $query->paginate(20)->toArray();
+        $failedAlerts['all_total']       = $counts['all_total'];
+        $failedAlerts['delivered_total'] = $counts['delivered_total'];
+        $failedAlerts['failed_total']    = $counts['failed_total'];
+
+        return response()->json($failedAlerts);
+    }
+
+    /**
+     * Compute tab totals (All Dispatches, Delivered Alerts, Failed Alerts) scoped to optional event_id.
+     *
+     * @return array{all_total: int, delivered_total: int, failed_total: int}
+     */
+    protected function tabCounts(mixed $eventId = null): array
+    {
+        $base = fn () => Notification::query()->when($eventId, fn ($q) => $q->where('evacuation_event_id', $eventId));
+
+        $allTotal = $base()->count();
+
+        $failedTotal = $base()->where(function ($q) {
+            $q->where('status', 'failed')
+              ->orWhereHas('logs', function ($lq) {
+                  $lq->whereHas('channel', fn ($cq) => $cq->where('channel_key', 'sms'))
+                     ->whereHas('status', fn ($sq) => $sq->where('status_key', 'failed'));
+              });
+        })->count();
+
+        $deliveredTotal = $base()
+            ->where('status', 'sent')
+            ->whereDoesntHave('logs', function ($lq) {
+                $lq->whereHas('channel', fn ($cq) => $cq->where('channel_key', 'sms'))
+                   ->whereHas('status', fn ($sq) => $sq->where('status_key', 'failed'));
+            })
+            ->count();
+
+        return [
+            'all_total'       => $allTotal,
+            'delivered_total' => $deliveredTotal,
+            'failed_total'    => $failedTotal,
+        ];
+    }
+
+    /**
+     * Sync up to 3 recent SMS notifications (last 30 mins) that still have logs in 'sent' state
+     * so newly failed recipients automatically surface in All Dispatches & Failed Alerts on refresh.
+     */
+    protected function syncRecentInFlightSms(): void
+    {
+        try {
+            $recent = Notification::whereIn('channel', ['sms', 'both'])
+                ->where('created_at', '>=', now()->subMinutes(30))
+                ->whereHas('logs', function ($q) {
+                    $q->whereNotNull('external_message_id')
+                      ->where('external_message_id', '!=', '')
+                      ->whereHas('channel', fn ($cq) => $cq->where('channel_key', 'sms'))
+                      ->whereHas('status', fn ($sq) => $sq->where('status_key', 'sent'));
+                })
+                ->orderByDesc('notif_id')
+                ->limit(3)
+                ->get();
+
+            foreach ($recent as $notif) {
+                $this->service->syncSmsDeliveryStatus($notif);
+            }
+        } catch (\Throwable) {
+            // Never block listing if the phone gateway is offline
+        }
+    }
+
+    /**
+     * Manually retry failed SMS deliveries for an alert (increments retry_count and runs up to 3 automatic retries).
+     */
+    public function retry(string $id): JsonResponse
+    {
+        $notification = Notification::where('notif_id', $id)->first();
+
+        if (!$notification) {
+            return response()->json([
+                'message' => 'Notification not found.',
+            ], 404);
+        }
+
+        try {
+            $result = $this->service->retryFailedSms($notification);
+            $retryCount = (int) ($result['retry_count'] ?? $result['notification']?->retry_count ?? 0);
+            $lastError = $result['notification']?->sms_delivery['last_error'] ?? null;
+
+            return response()->json([
+                'message'      => $result['status'] === 'sent'
+                    ? "Retry #{$retryCount} succeeded! Failed SMS alert delivered."
+                    : ($lastError
+                        ? "Retry #{$retryCount} failed: {$lastError}"
+                        : "Retry #{$retryCount} failed. Alert remains marked as failed."),
+                'notif_id'     => $notification->notif_id,
+                'status'       => $result['status'],
+                'retry_count'  => $retryCount,
+                'sms_delivery' => $result['notification']?->sms_delivery,
+                'data'         => $result['notification'],
+            ]);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('[NotificationController] Manual retry failed unexpectedly: ' . $e->getMessage(), [
+                'notif_id' => $id,
+            ]);
+
+            return response()->json([
+                'message' => \App\Domains\Notifications\Services\SmsGateService::formatFriendlyError($e->getMessage()),
+            ], 500);
+        }
     }
 
     #[OA\Get(
@@ -101,6 +274,19 @@ class NotificationController extends Controller
     #[OA\Response(response: 404, description: 'Notification not found')]
     public function show(string $id): JsonResponse
     {
+        $notification = Notification::find($id);
+
+        if (!$notification) {
+            return response()->json([
+                'message' => 'Notification not found.'
+            ], 404);
+        }
+
+        // Sync any pending SMS delivery statuses directly from Android SMS Gateway (fallback if webhook was missed)
+        if (in_array($notification->channel, ['sms', 'both'], true)) {
+            $this->service->syncSmsDeliveryStatus($notification);
+        }
+
         $notification = Notification::with([
             'sender',
             'event',
@@ -109,12 +295,6 @@ class NotificationController extends Controller
             'logs.channel',
             'logs.status',
         ])->find($id);
-
-        if (!$notification) {
-            return response()->json([
-                'message' => 'Notification not found.'
-            ], 404);
-        }
 
         return response()->json($notification);
     }

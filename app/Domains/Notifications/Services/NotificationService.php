@@ -16,6 +16,8 @@ use Illuminate\Support\Facades\Log;
 
 class NotificationService
 {
+    public const SMS_MAX_RETRIES = 3;
+
     public function __construct(
         protected SmsGatewayInterface  $sms,
         protected PushGatewayInterface $push,
@@ -35,6 +37,7 @@ class NotificationService
             ['status_id' => 3, 'status_key' => 'pending',   'status_label' => 'Pending'],
             ['status_id' => 4, 'status_key' => 'scheduled', 'status_label' => 'Scheduled'],
             ['status_id' => 5, 'status_key' => 'cancelled', 'status_label' => 'Cancelled'],
+            ['status_id' => 6, 'status_key' => 'delivered', 'status_label' => 'Delivered'],
         ], ['status_id'], ['status_key', 'status_label']);
 
         \App\Domains\Notifications\Models\RecurrenceType::upsert([
@@ -215,18 +218,273 @@ class NotificationService
 
     public function sendToChannels(Notification $notification, array $householdIds, array $channels): void
     {
-        if (in_array('sms', $channels)) {
-            $this->dispatchSms($notification, $householdIds);
-        }
-        if (in_array('push', $channels)) {
-            $this->dispatchPush($notification, $householdIds);
+        if (function_exists('set_time_limit')) {
+            @set_time_limit(120);
         }
 
-        // update status & stamp last_sent_at
+        $pushStats = ['attempted' => 0, 'sent' => 0, 'failed' => 0];
+        $smsStats  = ['attempted' => 0, 'sent' => 0, 'failed' => 0, 'last_error' => null];
+
+        // Dispatch Push first (fast single batch API call) so an unreachable/slow SMS gateway never blocks Push
+        if (in_array('push', $channels)) {
+            try {
+                $pushStats = $this->dispatchPush($notification, $householdIds);
+            } catch (\Throwable $e) {
+                $pushStats['failed'] = count($householdIds);
+                Log::error('[NotificationService] Push dispatch exception: ' . $e->getMessage(), [
+                    'notif_id' => $notification->notif_id,
+                ]);
+            }
+        }
+        if (in_array('sms', $channels)) {
+            try {
+                $smsStats = $this->dispatchSms($notification, $householdIds);
+            } catch (\Throwable $e) {
+                $smsStats['failed'] = count($householdIds);
+                $smsStats['last_error'] = SmsGateService::formatFriendlyError($e->getMessage());
+                Log::error('[NotificationService] SMS dispatch exception: ' . $e->getMessage(), [
+                    'notif_id' => $notification->notif_id,
+                ]);
+            }
+        }
+
+        $smsRequested  = in_array('sms', $channels);
+        $pushRequested = in_array('push', $channels);
+
+        // If SMS was requested and failed after retrying up to 3 times, mark alert as failed
+        $smsFailedCompletely  = $smsRequested && $smsStats['failed'] > 0 && $smsStats['sent'] === 0;
+        $pushFailedCompletely = !$smsRequested && $pushRequested && $pushStats['failed'] > 0 && $pushStats['sent'] === 0;
+        $finalStatus = ($smsFailedCompletely || $pushFailedCompletely) ? 'failed' : 'sent';
+
+        $feedPayload = is_array($notification->feed_payload_json) ? $notification->feed_payload_json : [];
+        if ($smsRequested) {
+            $feedPayload['sms_delivery'] = [
+                'manual_retries' => (int) ($notification->retry_count ?? 0),
+                'sent_count'     => $smsStats['sent'],
+                'failed_count'   => $smsStats['failed'],
+                'last_error'     => $smsStats['last_error'] ? SmsGateService::formatFriendlyError($smsStats['last_error']) : null,
+                'failed_at'      => $smsStats['failed'] > 0 ? now()->toIso8601String() : null,
+            ];
+        }
+
         $notification->update([
-            'status'       => 'sent',
-            'last_sent_at' => now(),
+            'status'            => $finalStatus,
+            'retry_count'       => (int) ($notification->retry_count ?? 0),
+            'last_sent_at'      => now(),
+            'feed_payload_json' => !empty($feedPayload) ? $feedPayload : $notification->feed_payload_json,
         ]);
+    }
+
+    /**
+     * Manually retry failed SMS deliveries for a specific notification.
+     *
+     * @return array{status: string, sms_stats: array<string, mixed>, notification: Notification}
+     */
+    public function retryFailedSms(Notification $notification): array
+    {
+        if (function_exists('set_time_limit')) {
+            @set_time_limit(120);
+        }
+
+        $smsChannelId = $this->channelId('sms');
+        $failedId     = $this->statusId('failed');
+        $sentIds      = NotificationStatus::whereIn('status_key', ['sent', 'delivered'])
+            ->pluck('status_id')
+            ->all();
+
+        // Find households that failed SMS and haven't succeeded on a later attempt
+        $sentHouseholdIds = NotificationLog::where('notification_id', $notification->notif_id)
+            ->where('channel_id', $smsChannelId)
+            ->whereIn('status_id', $sentIds)
+            ->pluck('household_id')
+            ->filter()
+            ->unique()
+            ->all();
+
+        $failedHouseholdIds = NotificationLog::where('notification_id', $notification->notif_id)
+            ->where('channel_id', $smsChannelId)
+            ->where('status_id', $failedId)
+            ->pluck('household_id')
+            ->filter()
+            ->unique()
+            ->diff($sentHouseholdIds)
+            ->values()
+            ->all();
+
+        // Fallback to notification recipients if no failed logs were recorded yet
+        if (empty($failedHouseholdIds)) {
+            $failedHouseholdIds = $notification->recipients()
+                ->pluck('household_id')
+                ->filter()
+                ->unique()
+                ->diff($sentHouseholdIds)
+                ->values()
+                ->all();
+        }
+
+        // Remove stale failed SMS log rows for these households so each manual retry
+        // keeps per-household failed counts accurate instead of multiplying (5 -> 10 -> 15)
+        if (!empty($failedHouseholdIds)) {
+            NotificationLog::where('notification_id', $notification->notif_id)
+                ->where('channel_id', $smsChannelId)
+                ->where('status_id', $failedId)
+                ->whereIn('household_id', $failedHouseholdIds)
+                ->delete();
+        }
+
+        $smsStats = $this->dispatchSms($notification, $failedHouseholdIds);
+        $totalSentAfter   = count($sentHouseholdIds) + $smsStats['sent'];
+        $totalFailedAfter = $smsStats['failed'];
+        $finalStatus      = ($totalFailedAfter > 0 && $totalSentAfter === 0) ? 'failed' : 'sent';
+        $nextRetryCount   = ((int) ($notification->retry_count ?? 0)) + 1;
+
+        $feedPayload = is_array($notification->feed_payload_json) ? $notification->feed_payload_json : [];
+        $feedPayload['sms_delivery'] = [
+            'manual_retries' => $nextRetryCount,
+            'sent_count'     => $totalSentAfter,
+            'failed_count'   => $totalFailedAfter,
+            'last_error'     => $totalFailedAfter > 0 && $smsStats['last_error']
+                ? SmsGateService::formatFriendlyError($smsStats['last_error'])
+                : null,
+            'failed_at'      => $totalFailedAfter > 0 ? now()->toIso8601String() : null,
+            'retried_at'     => now()->toIso8601String(),
+        ];
+
+        $notification->update([
+            'status'            => $finalStatus,
+            'retry_count'       => $nextRetryCount,
+            'last_sent_at'      => now(),
+            'feed_payload_json' => $feedPayload,
+        ]);
+
+        return [
+            'status'       => $finalStatus,
+            'retry_count'  => $nextRetryCount,
+            'sms_stats'    => $smsStats,
+            'notification' => $notification->fresh(['sender', 'event', 'center']),
+        ];
+    }
+
+    /**
+     * Pull per-recipient SMS status directly from Android SMS Gateway for any logs still in 'sent'/'pending'
+     * state, ensuring partial failures (e.g. 4 delivered, 1 failed) are reflected even if a webhook was missed.
+     */
+    public function syncSmsDeliveryStatus(Notification $notification): bool
+    {
+        if (!($this->sms instanceof SmsGateService)) {
+            return false;
+        }
+
+        $smsChannelId = $this->channelId('sms');
+        $sentId       = $this->statusId('sent');
+        $deliveredId  = $this->statusId('delivered');
+        $failedId     = $this->statusId('failed');
+
+        // Only sync logs that have an external_message_id and haven't finalized to delivered/failed yet
+        $pendingLogs = NotificationLog::where('notification_id', $notification->notif_id)
+            ->where('channel_id', $smsChannelId)
+            ->whereNotNull('external_message_id')
+            ->where('external_message_id', '!=', '')
+            ->where('status_id', $sentId)
+            ->get();
+
+        if ($pendingLogs->isEmpty()) {
+            return false;
+        }
+
+        $messageIds = $pendingLogs->pluck('external_message_id')->unique()->values()->all();
+        $householdsById = Household::on('mysql_v2')
+            ->whereIn('household_id', $pendingLogs->pluck('household_id')->unique()->all())
+            ->pluck('contact_number', 'household_id');
+
+        $changed = false;
+        $lastFailError = null;
+
+        foreach ($messageIds as $extId) {
+            $statusResp = $this->sms->getMessageStatus((string) $extId);
+            if (!$statusResp['success'] || empty($statusResp['recipients'])) {
+                continue;
+            }
+
+            // Build lookup map of normalized phone variants -> gateway recipient state
+            $stateByVariant = [];
+            foreach ($statusResp['recipients'] as $rec) {
+                foreach (\App\Support\PhoneNumber::variants($rec['phoneNumber']) as $variant) {
+                    $stateByVariant[$variant] = $rec;
+                }
+            }
+
+            foreach ($pendingLogs->where('external_message_id', $extId) as $log) {
+                $phone = (string) ($householdsById[$log->household_id] ?? '');
+                if ($phone === '') {
+                    continue;
+                }
+                $matchedRec = null;
+                foreach (\App\Support\PhoneNumber::variants($phone) as $variant) {
+                    if (isset($stateByVariant[$variant])) {
+                        $matchedRec = $stateByVariant[$variant];
+                        break;
+                    }
+                }
+                if (!$matchedRec) {
+                    continue;
+                }
+
+                if ($matchedRec['state'] === 'delivered') {
+                    $log->update(['status_id' => $deliveredId]);
+                    $changed = true;
+                } elseif ($matchedRec['state'] === 'failed') {
+                    $log->update(['status_id' => $failedId, 'sent_at' => null]);
+                    $lastFailError = SmsGateService::formatFriendlyError($matchedRec['error'] ?? null);
+                    $changed = true;
+                }
+            }
+        }
+
+        if (!$changed) {
+            return false;
+        }
+
+        // Recalculate notification summary
+        $allSmsLogs = NotificationLog::where('notification_id', $notification->notif_id)
+            ->where('channel_id', $smsChannelId)
+            ->orderBy('log_id')
+            ->get();
+
+        $latestByHousehold = [];
+        foreach ($allSmsLogs as $entry) {
+            $latestByHousehold[$entry->household_id] = $entry->status_id;
+        }
+
+        $sentCount   = 0;
+        $failedCount = 0;
+        foreach ($latestByHousehold as $stId) {
+            if (in_array($stId, [$sentId, $deliveredId], true)) {
+                $sentCount++;
+            } elseif ($stId === $failedId) {
+                $failedCount++;
+            }
+        }
+
+        $feedPayload = is_array($notification->feed_payload_json) ? $notification->feed_payload_json : [];
+        $existing    = is_array($feedPayload['sms_delivery'] ?? null) ? $feedPayload['sms_delivery'] : [];
+
+        $feedPayload['sms_delivery'] = array_merge($existing, [
+            'manual_retries' => (int) ($notification->retry_count ?? $existing['manual_retries'] ?? 0),
+            'sent_count'     => $sentCount,
+            'failed_count'   => $failedCount,
+            'last_error'     => $failedCount > 0 ? ($lastFailError ?? ($existing['last_error'] ?? null)) : null,
+            'failed_at'      => $failedCount > 0 ? ($existing['failed_at'] ?? now()->toIso8601String()) : null,
+            'synced_at'      => now()->toIso8601String(),
+        ]);
+
+        $finalStatus = ($failedCount > 0 && $sentCount === 0) ? 'failed' : 'sent';
+        $notification->update([
+            'status'            => $finalStatus,
+            'feed_payload_json' => $feedPayload,
+        ]);
+
+        return true;
     }
 
     public function resolveRecipients(string $targetFilter, ?string $centerId, ?string $eventId): array
@@ -304,50 +562,125 @@ class NotificationService
         ];
     }
 
-    protected function dispatchSms(Notification $notification, array $householdIds): void
+    protected function dispatchSms(Notification $notification, array $householdIds): array
     {
         $households = Household::on('mysql_v2')
             ->whereIn('household_id', $householdIds)
             ->whereNotNull('contact_number')
+            ->where('contact_number', '!=', '')
             ->get(['household_id', 'contact_number']);
 
         if ($households->isEmpty()) {
             Log::warning('[NotificationService] No households with contact_number found', [
                 'notif_id' => $notification->notif_id,
             ]);
-            return;
+            return [
+                'attempted'  => 0,
+                'sent'       => 0,
+                'failed'     => 0,
+                'last_error' => 'No households with valid mobile numbers found.',
+            ];
         }
 
-        $details = $this->formatDetailedMessage($notification);
+        $details     = $this->formatDetailedMessage($notification);
+        $batchSize   = max(1, (int) config('services.sms_gateway.batch_size', 20));
+        $channelId   = $this->channelId('sms');
+        $sentId      = $this->statusId('sent');
+        $failedId    = $this->statusId('failed');
+        $gatewayDown = false;
+        $lastError   = null;
+        $sentCount   = 0;
+        $failedCount = 0;
 
-        foreach ($households as $household) {
-            $result = $this->sms->send($household->contact_number, $details['message']);
+        foreach ($households->chunk($batchSize) as $batch) {
+            if ($gatewayDown) {
+                $result = [
+                    'success'    => false,
+                    'message_id' => null,
+                    'error'      => $lastError ?: 'SMS gateway is unreachable. Make sure the SMS Gateway server is online.',
+                ];
+            } else {
+                $phones = $batch->pluck('contact_number')
+                    ->map(static fn ($p) => trim((string) $p))
+                    ->filter()
+                    ->unique()
+                    ->values()
+                    ->all();
 
-            NotificationLog::create([
-                'notification_id'     => $notification->notif_id,
-                'household_id'        => $household->household_id,
-                'channel_id'          => $this->channelId('sms'),
-                'status_id'           => $this->statusId($result['success'] ? 'sent' : 'failed'),
-                'sent_at'             => $result['success'] ? now() : null,
-                'external_message_id' => $result['message_id'] ?? null,
-            ]);
+                $result = $this->sms->send($phones, $details['message']);
+
+                if (!$result['success']) {
+                    $lastError = SmsGateService::formatFriendlyError($result['error'] ?? null);
+                    Log::error('[NotificationService] SMS broadcast failed', [
+                        'notif_id' => $notification->notif_id,
+                        'error'    => $lastError,
+                    ]);
+                    $errStr = strtolower((string) ($result['error'] ?? ''));
+                    if (
+                        str_contains($errStr, 'timed out') ||
+                        str_contains($errStr, 'could not resolve') ||
+                        str_contains($errStr, 'failed to connect') ||
+                        str_contains($errStr, 'unable to reach') ||
+                        str_contains($errStr, 'unreachable')
+                    ) {
+                        $gatewayDown = true;
+                    }
+                }
+            }
+
+            $now      = now();
+            $statusId = $result['success'] ? $sentId : $failedId;
+            $sentAt   = $result['success'] ? $now : null;
+            $extId    = $result['message_id'] ?? null;
+
+            $logRows = [];
+            foreach ($batch as $household) {
+                if ($result['success']) {
+                    $sentCount++;
+                } else {
+                    $failedCount++;
+                }
+                $logRows[] = [
+                    'notification_id'     => $notification->notif_id,
+                    'household_id'        => $household->household_id,
+                    'channel_id'          => $channelId,
+                    'status_id'           => $statusId,
+                    'sent_at'             => $sentAt,
+                    'external_message_id' => $extId,
+                ];
+            }
+
+            if (!empty($logRows)) {
+                NotificationLog::insert($logRows);
+            }
         }
+
+        return [
+            'attempted'  => $sentCount + $failedCount,
+            'sent'       => $sentCount,
+            'failed'     => $failedCount,
+            'last_error' => $lastError,
+        ];
     }
 
-    protected function dispatchPush(Notification $notification, array $householdIds): void
+    protected function dispatchPush(Notification $notification, array $householdIds): array
     {
         $tokens = DeviceToken::on('mysql_v2')
             ->whereIn('household_id', $householdIds)
+            ->where('is_active', 1)
+            ->whereNotNull('player_id')
+            ->where('player_id', '!=', '')
+            ->where('player_id', 'not like', 'unavailable:%')
             ->get(['household_id', 'player_id']);
 
         if ($tokens->isEmpty()) {
-            Log::warning('[NotificationService] No device tokens found', [
+            Log::warning('[NotificationService] No active device tokens found', [
                 'notif_id' => $notification->notif_id,
             ]);
-            return;
+            return ['attempted' => 0, 'sent' => 0, 'failed' => 0];
         }
 
-        $playerIds = $tokens->pluck('player_id')->toArray();
+        $playerIds = $tokens->pluck('player_id')->unique()->values()->toArray();
         $details = $this->formatDetailedMessage($notification);
 
         $result = $this->push->sendToPlayers(
@@ -365,16 +698,23 @@ class NotificationService
         $channelId = $this->channelId('push');
         $statusId  = $this->statusId($result['success'] ? 'sent' : 'failed');
 
-        $tokens->groupBy('household_id')
-            ->each(function ($group, $householdId) use ($channelId, $notification, $result, $statusId) {
-                NotificationLog::create([
-                    'notification_id'     => $notification->notif_id,
-                    'household_id'        => $householdId,
-                    'channel_id'          => $channelId,
-                    'status_id'           => $statusId,
-                    'sent_at'             => $result['success'] ? now() : null,
-                    'external_message_id' => $result['notification_id'] ?? null,
-                ]);
-            });
+        $grouped = $tokens->groupBy('household_id');
+        $grouped->each(function ($group, $householdId) use ($channelId, $notification, $result, $statusId) {
+            NotificationLog::create([
+                'notification_id'     => $notification->notif_id,
+                'household_id'        => $householdId,
+                'channel_id'          => $channelId,
+                'status_id'           => $statusId,
+                'sent_at'             => $result['success'] ? now() : null,
+                'external_message_id' => $result['notification_id'] ?? null,
+            ]);
+        });
+
+        $count = $grouped->count();
+        return [
+            'attempted' => $count,
+            'sent'      => $result['success'] ? $count : 0,
+            'failed'    => $result['success'] ? 0 : $count,
+        ];
     }
 }

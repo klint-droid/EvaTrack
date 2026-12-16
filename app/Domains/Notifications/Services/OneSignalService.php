@@ -29,46 +29,57 @@ class OneSignalService implements PushGatewayInterface
      */
     public function sendToPlayers(array $playerIds, string $title, string $body, array $data = []): array
     {
-        if (empty($playerIds)) {
+        $validPlayerIds = array_values(array_unique(array_filter(
+            array_map(static fn ($id) => trim((string) $id), $playerIds),
+            static fn (string $id) => $id !== '' && !str_starts_with(strtolower($id), 'unavailable:')
+        )));
+
+        if (empty($validPlayerIds)) {
             return [
                 'success'         => false,
                 'notification_id' => null,
-                'error'           => 'No player IDs provided',
+                'error'           => 'No valid player IDs provided',
             ];
         }
 
         try {
+            $authHeader = str_starts_with($this->apiKey, 'os_v2_')
+                ? "Key {$this->apiKey}"
+                : "Basic {$this->apiKey}";
+
+            $headers = [
+                'Authorization' => $authHeader,
+                'Accept'        => 'application/json',
+                'Content-Type'  => 'application/json',
+            ];
+
             $postData = [
-                'app_id'   => $this->appId,
-                'headings' => ['en' => $title],
-                'contents' => ['en' => $body],
-                'data'     => empty($data) ? new \stdClass() : $data,
+                'app_id'                   => $this->appId,
+                'target_channel'           => 'push',
+                'include_subscription_ids' => $validPlayerIds,
+                'headings'                 => ['en' => $title],
+                'contents'                 => ['en' => $body],
+                'priority'                 => 10,
+                'data'                     => empty($data) ? new \stdClass() : $data,
             ];
 
             if (!empty($data['url'])) {
                 $postData['url'] = $data['url'];
             }
 
-            // Target modern OneSignal User IDs and Subscription IDs
-            $postData['include_aliases'] = [
-                'onesignal_id' => array_values($playerIds),
-            ];
-            $postData['target_channel'] = 'push';
-            $postData['include_subscription_ids'] = array_values($playerIds);
+            $response = Http::withHeaders($headers)
+                ->connectTimeout(5)
+                ->timeout(15)
+                ->post("{$this->baseUrl}/notifications", $postData);
 
-            $response = Http::withHeaders([
-                'Authorization' => "Basic {$this->apiKey}",
-                'Content-Type'  => 'application/json',
-            ])->post("{$this->baseUrl}/notifications", $postData);
-
-            // If include_subscription_ids or include_aliases failed, fallback to legacy include_player_ids
+            // Fallback to legacy include_player_ids if an older OneSignal endpoint rejects include_subscription_ids
             if (!$response->successful() && str_contains($response->body(), 'include_subscription_ids')) {
-                unset($postData['include_aliases'], $postData['target_channel'], $postData['include_subscription_ids']);
-                $postData['include_player_ids'] = array_values($playerIds);
-                $response = Http::withHeaders([
-                    'Authorization' => "Basic {$this->apiKey}",
-                    'Content-Type'  => 'application/json',
-                ])->post("{$this->baseUrl}/notifications", $postData);
+                unset($postData['target_channel'], $postData['include_subscription_ids']);
+                $postData['include_player_ids'] = $validPlayerIds;
+                $response = Http::withHeaders($headers)
+                    ->connectTimeout(5)
+                    ->timeout(15)
+                    ->post("{$this->baseUrl}/notifications", $postData);
             }
 
             if ($response->successful()) {

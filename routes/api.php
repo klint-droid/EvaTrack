@@ -11,6 +11,7 @@ use App\Domains\Evacuations\Controllers\EvacuationController;
 use App\Http\Controllers\API\SmsWebhookController;
 use App\Http\Controllers\API\Admin\UserAssignmentController;
 use App\Domains\Notifications\Controllers\NotificationController;
+use App\Domains\Notifications\Controllers\SmsGatewayWebhookController;
 use App\Domains\Notifications\Controllers\UserNotificationController;
 use App\Domains\EvacuationEvents\Controllers\EvacuationEventController;
 use App\Domains\AccommodationUnits\Controllers\AccommodationUnitController;
@@ -247,15 +248,20 @@ Route::prefix('notifications')
         Route::get('/preview', [NotificationController::class, 'preview']);
         Route::post('/', [NotificationController::class, 'send']);
         
-        // List all
+        // List all & failed alerts
         Route::get('/', [NotificationController::class, 'index']);
+        Route::get('/failed', [NotificationController::class, 'failed']);
         
         // Single notification actions
         Route::get('/{notification}', [NotificationController::class, 'show']);
         Route::get('/{notification}/logs', [NotificationController::class, 'logs']);
+        Route::post('/{notification}/retry', [NotificationController::class, 'retry']);
         Route::post('/{notification}/acknowledge', [NotificationController::class, 'acknowledge']);
         Route::delete('/{notification}', [NotificationController::class, 'cancel']);
     });
+
+// Android SMS Gateway (sms-gate.app) delivery status webhooks (sms:sent, sms:delivered, sms:failed)
+Route::post('/webhooks/sms-gateway', [SmsGatewayWebhookController::class, 'handle']);
 
 Route::prefix('user-notifications')
     ->middleware('auth:sanctum')

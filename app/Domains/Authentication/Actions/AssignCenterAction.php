@@ -6,8 +6,8 @@ use App\Domains\Authentication\Models\CenterPersonnelAssignment;
 use App\Domains\Authentication\Models\User;
 use App\Domains\Authentication\Repositories\UserRepositoryInterface;
 use App\Domains\EvacuationCenters\Models\EvacuationCenter;
+use App\Domains\Notifications\Contracts\SmsGatewayInterface;
 use App\Domains\Notifications\Models\UserNotification;
-use App\Domains\Notifications\Services\TextBeeService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -23,7 +23,7 @@ class AssignCenterAction
 {
     public function __construct(
         private readonly UserRepositoryInterface $userRepository,
-        private readonly TextBeeService $textBeeService
+        private readonly SmsGatewayInterface $smsGateway
     ) {}
 
     /**
@@ -126,13 +126,13 @@ class AssignCenterAction
                 Log::error('[AssignCenterAction] Failed to create in-app notification: ' . $e->getMessage());
             }
 
-            // 2. SMS Notification via TextBee
+            // 2. SMS Notification via Android SMS Gateway
             if (!empty($targetUser->contact_number)) {
                 $recipientPhone = $this->normalizePhoneNumber($targetUser->contact_number);
                 $smsMessage = "EvaTrack Alert: Hello {$targetUser->first_name}, you have been assigned to {$centerName} by {$adminName}. Please report to the center or check your EvaTrack portal.";
 
                 try {
-                    $this->textBeeService->send($recipientPhone, $smsMessage);
+                    $this->smsGateway->send($recipientPhone, $smsMessage);
                 } catch (\Throwable $e) {
                     Log::warning('[AssignCenterAction] Failed to send assignment SMS: ' . $e->getMessage(), [
                         'user_id' => $targetUser->user_id,
@@ -167,13 +167,13 @@ class AssignCenterAction
                 Log::error('[AssignCenterAction] Failed to create in-app unassignment notification: ' . $e->getMessage());
             }
 
-            // 2. SMS Notification via TextBee
+            // 2. SMS Notification via Android SMS Gateway
             if (!empty($targetUser->contact_number)) {
                 $recipientPhone = $this->normalizePhoneNumber($targetUser->contact_number);
                 $smsMessage = "EvaTrack Alert: Hello {$targetUser->first_name}, {$unassignMsg}";
 
                 try {
-                    $this->textBeeService->send($recipientPhone, $smsMessage);
+                    $this->smsGateway->send($recipientPhone, $smsMessage);
                 } catch (\Throwable $e) {
                     Log::warning('[AssignCenterAction] Failed to send unassignment SMS: ' . $e->getMessage(), [
                         'user_id' => $targetUser->user_id,

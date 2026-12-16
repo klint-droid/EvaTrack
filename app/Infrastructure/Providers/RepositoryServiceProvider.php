@@ -22,7 +22,6 @@ use App\Domains\Authentication\Repositories\EloquentUserRepository;
 use App\Domains\Notifications\Contracts\SmsGatewayInterface;
 use App\Domains\Notifications\Contracts\PushGatewayInterface;
 use App\Domains\Notifications\Services\SmsGateService;
-use App\Domains\Notifications\Services\TextBeeService;
 use App\Domains\Notifications\Services\OneSignalService;
 
 class RepositoryServiceProvider extends ServiceProvider
@@ -41,14 +40,7 @@ class RepositoryServiceProvider extends ServiceProvider
         $this->app->bind(CenterIssueReportRepositoryInterface::class, EloquentCenterIssueReportRepository::class);
         $this->app->bind(UserRepositoryInterface::class, EloquentUserRepository::class);
 
-        $this->app->bind(SmsGatewayInterface::class, function ($app) {
-            $driver = strtolower((string) config('services.sms.driver', 'textbee'));
-
-            return match ($driver) {
-                'smsgate', 'sms_gateway', 'android' => $app->make(SmsGateService::class),
-                default                             => $app->make(TextBeeService::class),
-            };
-        });
+        $this->app->bind(SmsGatewayInterface::class, SmsGateService::class);
         $this->app->bind(PushGatewayInterface::class, OneSignalService::class);
     }
 
